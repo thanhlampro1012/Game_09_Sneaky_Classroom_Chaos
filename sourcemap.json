@@ -1,0 +1,150 @@
+{
+  "name": "Game_09_Sneaky_Classroom_Chaos",
+  "className": "DataModel",
+  "children": [
+    {
+      "name": "ReplicatedStorage",
+      "className": "ReplicatedStorage",
+      "children": [
+        {
+          "name": "Shared",
+          "className": "Folder",
+          "filePaths": [
+            "src/shared"
+          ],
+          "children": [
+            {
+              "name": "GameConfig",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/shared/GameConfig.luau"
+              ]
+            },
+            {
+              "name": "GameTypes",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/shared/GameTypes.luau"
+              ]
+            },
+            {
+              "name": "MonetizationConfig",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/shared/MonetizationConfig.luau"
+              ]
+            },
+            {
+              "name": "RemoteNames",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/shared/RemoteNames.luau"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ServerScriptService",
+      "className": "ServerScriptService",
+      "children": [
+        {
+          "name": "Server",
+          "className": "Script",
+          "filePaths": [
+            "src/server",
+            "src/server/init.server.luau"
+          ],
+          "children": [
+            {
+              "name": "ClassroomBuilder",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/ClassroomBuilder.luau"
+              ]
+            },
+            {
+              "name": "DataProfileService",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/DataProfileService.luau"
+              ]
+            },
+            {
+              "name": "MonetizationService",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/MonetizationService.luau"
+              ]
+            },
+            {
+              "name": "RagdollService",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/RagdollService.luau"
+              ]
+            },
+            {
+              "name": "RoundAndEvidenceService",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/RoundAndEvidenceService.luau"
+              ]
+            },
+            {
+              "name": "SecurityGuard",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/SecurityGuard.luau"
+              ]
+            },
+            {
+              "name": "TeacherController",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/server/TeacherController.luau"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StarterPlayer",
+      "className": "StarterPlayer",
+      "children": [
+        {
+          "name": "StarterPlayerScripts",
+          "className": "StarterPlayerScripts",
+          "children": [
+            {
+              "name": "Client",
+              "className": "LocalScript",
+              "filePaths": [
+                "src/client",
+                "src/client/init.client.luau"
+              ],
+              "children": [
+                {
+                  "name": "ClassroomHudController",
+                  "className": "ModuleScript",
+                  "filePaths": [
+                    "src/client/ClassroomHudController.luau"
+                  ]
+                },
+                {
+                  "name": "ClientImpulseHandler",
+                  "className": "ModuleScript",
+                  "filePaths": [
+                    "src/client/ClientImpulseHandler.luau"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

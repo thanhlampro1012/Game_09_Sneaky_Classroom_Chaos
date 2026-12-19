@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Verify & Sync 3 Layers (Anti IDE Check)",
+      "type": "shell",
+      "command": "python3 tools/build_roblox_artifacts.py && python3 tools/verify_project.py",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "2. Rojo Serve (Live Sync to Roblox Studio)",
+      "type": "shell",
+      "command": "rojo serve default.project.json",
+      "isBackground": true
+    },
+    {
+      "label": "3. Rebuild .rbxlx, .rbxmx & sourcemap.json",
+      "type": "shell",
+      "command": "python3 tools/build_roblox_artifacts.py",
+      "group": "build"
+    },
+    {
+      "label": "4. Run Selene Luau Linter",
+      "type": "shell",
+      "command": "selene src"
+    }
+  ]
+}
