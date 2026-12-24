@@ -4601,6 +4601,12 @@ local GameTypes = require(script.Parent.GameTypes)
 
 type PrankActionDef = GameTypes.PrankActionDef
 type F2PUpgradeDef = GameTypes.F2PUpgradeDef
+type DeskSkinDef = GameTypes.DeskSkinDef
+type DeskSkinId = GameTypes.DeskSkinId
+type ClassroomEventDef = GameTypes.ClassroomEventDef
+type ClassroomEventId = GameTypes.ClassroomEventId
+type ClassroomEmoteDef = GameTypes.ClassroomEmoteDef
+type ClassroomEmoteId = GameTypes.ClassroomEmoteId
 type PrankActionId = GameTypes.PrankActionId
 type EvidenceId = GameTypes.EvidenceId
 
@@ -4643,6 +4649,8 @@ GameConfig.MAX_PASS_CHAIN_PER_WARNING = 5
 -- Thông số Hiệp Đấu & Chu Kỳ Giám Thị
 GameConfig.ROUND_DURATION_SEC = 90
 GameConfig.INTERMISSION_DURATION_SEC = 4.5
+GameConfig.RANDOM_EVENT_TRIGGER_LEFT_SEC = 46
+GameConfig.RANDOM_EVENT_DURATION_SEC = 15.0
 GameConfig.AI_WRITE_MIN_SEC = 3.20
 GameConfig.AI_WRITE_MAX_SEC = 6.50
 GameConfig.MAX_WRITING_EXTEND_SEC = 10.0
@@ -4762,6 +4770,105 @@ GameConfig.F2P_UPGRADES = table.freeze({
 	}),
 } :: { F2PUpgradeDef })
 
+-- 4 Skin Bàn Học 3D mở khóa bằng Xu Quậy Phá (Retention dài hạn)
+GameConfig.DESK_SKINS = table.freeze({
+	table.freeze({
+		id = "classic_wood" :: DeskSkinId,
+		name = "🪵 Bàn Gỗ Cổ Điển",
+		costCoins = 0,
+		description = "Mặt bàn gỗ học đường chuẩn mực miễn phí.",
+		topColor = Color3.fromRGB(196, 142, 92),
+		legColor = Color3.fromRGB(71, 85, 105),
+		topMaterial = Enum.Material.Wood,
+		accentColor = nil,
+	}),
+	table.freeze({
+		id = "pastel_candy" :: DeskSkinId,
+		name = "🌸 Bàn Kẹo Ngọt Pastel",
+		costCoins = 150,
+		description = "Mặt bàn hồng phấn siêu nổi bật giữa lớp học!",
+		topColor = Color3.fromRGB(249, 168, 212),
+		legColor = Color3.fromRGB(241, 245, 249),
+		topMaterial = Enum.Material.SmoothPlastic,
+		accentColor = Color3.fromRGB(244, 114, 182),
+	}),
+	table.freeze({
+		id = "neon_gaming" :: DeskSkinId,
+		name = "🎮 Bàn Neon Gaming RGB",
+		costCoins = 320,
+		description = "Mặt bàn đen nhám kèm dải đèn LED Neon Cyan cực chất!",
+		topColor = Color3.fromRGB(15, 23, 42),
+		legColor = Color3.fromRGB(88, 28, 135),
+		topMaterial = Enum.Material.SmoothPlastic,
+		accentColor = Color3.fromRGB(34, 211, 238),
+	}),
+	table.freeze({
+		id = "golden_boss" :: DeskSkinId,
+		name = "👑 Bàn Vàng Trùm Quậy",
+		costCoins = 550,
+		description = "Mặt bàn vàng kim loại lấp lánh khẳng định đẳng cấp Trùm Quậy!",
+		topColor = Color3.fromRGB(250, 204, 21),
+		legColor = Color3.fromRGB(180, 83, 9),
+		topMaterial = Enum.Material.Metal,
+		accentColor = Color3.fromRGB(254, 240, 138),
+	}),
+} :: { DeskSkinDef })
+
+-- 3 Sự Kiện Đột Biến Ngẫu Nhiên Giữa Tiết (15 giây tạo cao trào Roblox Moments)
+GameConfig.CLASSROOM_EVENTS = table.freeze({
+	table.freeze({
+		id = "double_coins" :: ClassroomEventId,
+		name = "⚡ Giờ Thầy Đau Lưng (x2 Xu!)",
+		banner = "⚡ SỰ KIỆN GIỮA TIẾT: GIỜ THẦY ĐAU LƯNG — x2 TOÀN BỘ XU QUẬY TRONG 15 GIÂY!",
+	}),
+	table.freeze({
+		id = "spicy_hotpot_rush" :: ClassroomEventId,
+		name = "🌶️ Mưa Lẩu Siêu Cay (+15 Xu Đổ Tội!)",
+		banner = "🌶️ SỰ KIỆN GIỮA TIẾT: MƯA LẨU SIÊU CAY — BOM NỒI LẨU DỒN DẬP, ĐỔ TỘI +45 XU!",
+	}),
+	table.freeze({
+		id = "chalk_frenzy" :: ClassroomEventId,
+		name = "🎯 Đại Chiến Phấn (-50% Hồi Chiêu Hành Lang!)",
+		banner = "🎯 SỰ KIỆN GIỮA TIẾT: ĐẠI CHIẾN PHẤN — GIẢM 50% HỒI CHIÊU HÀNH LANG & +10 XU PHẤN!",
+	}),
+} :: { ClassroomEventDef })
+
+-- 3 Biểu Cảm / Quick-Chat 1 chạm vui nhộn hiện bóng nổi 3D trên đầu (cooldown 2.0s chống spam)
+GameConfig.EMOTE_COOLDOWN_SEC = 2.0
+GameConfig.CLASSROOM_EMOTES = table.freeze({
+	table.freeze({
+		id = "emote_haha" :: ClassroomEmoteId,
+		buttonLabel = "😂 Hất kịp",
+		calloutText = "😂 Hất kịp nha bạn hiền!",
+		color = Color3.fromRGB(253, 224, 71),
+	}),
+	table.freeze({
+		id = "emote_help" :: ClassroomEmoteId,
+		buttonLabel = "😱 Cứu tui",
+		calloutText = "😱 Cứu tui với cả lớp ơi!",
+		color = Color3.fromRGB(251, 146, 60),
+	}),
+	table.freeze({
+		id = "emote_shh" :: ClassroomEmoteId,
+		buttonLabel = "🤫 Suỵt!",
+		calloutText = "🤫 Suỵt! Thầy sắp quay!",
+		color = Color3.fromRGB(125, 211, 252),
+	}),
+} :: { ClassroomEmoteDef })
+
+-- Danh sách trắng 9 khóa Cài Đặt Máy Yếu & Âm Thanh được phép lưu qua DataStore
+GameConfig.CLIENT_PREF_KEYS = table.freeze({
+	potatoMode = true,
+	disableShadows = true,
+	hideDecorProps = true,
+	disableParticles = true,
+	disableHighlights = true,
+	reduceMotion = true,
+	sfxEnabled = true,
+	bgmEnabled = true,
+	showFps = true,
+} :: { [string]: boolean })
+
 function GameConfig.getDeskPosition(deskIndex: number): Vector3
 	local clamped = math.clamp(math.floor(deskIndex), 1, GameConfig.DESK_TOTAL)
 	local zeroIdx = clamped - 1
@@ -4831,6 +4938,19 @@ export type F2PUpgradeDef = {
 	description: string,
 }
 
+export type DeskSkinId = "classic_wood" | "pastel_candy" | "neon_gaming" | "golden_boss"
+
+export type DeskSkinDef = {
+	id: DeskSkinId,
+	name: string,
+	costCoins: number,
+	description: string,
+	topColor: Color3,
+	legColor: Color3,
+	topMaterial: Enum.Material,
+	accentColor: Color3?,
+}
+
 export type ActiveEvidenceState = {
 	evidenceId: EvidenceId,
 	deskIndex: number,
@@ -4853,13 +4973,26 @@ export type DeskOccupantState = {
 	roundChalkSaves: number,
 }
 
+export type SessionLock = {
+	jobId: string,
+	lockedAt: number,
+}
+
 export type PlayerSavedProfile = {
+	SchemaVersion: number,
+	SessionLock: SessionLock?,
+	ProcessedReceipts: { string },
 	PrankCoins: number,
 	TotalScore: number,
 	FriendsFramed: number,
 	TeacherCatches: number,
 	HallwaySaves: number,
 	OwnedUpgrades: { [string]: boolean },
+	OwnedDeskSkins: { [string]: boolean },
+	EquippedDeskSkin: string,
+	ClientPrefs: { [string]: boolean },
+	DailyStreak: number,
+	LastLoginDay: number,
 }
 
 export type LeaderboardEntry = {
@@ -4892,13 +5025,35 @@ export type ReceiptInfo = {
 	CurrencyType: Enum.CurrencyType,
 }
 
+export type ClassroomEventId = "none" | "double_coins" | "spicy_hotpot_rush" | "chalk_frenzy"
+
+export type ClassroomEventDef = {
+	id: ClassroomEventId,
+	name: string,
+	banner: string,
+}
+
+export type ClassroomEmoteId = "emote_haha" | "emote_help" | "emote_shh"
+
+export type ClassroomEmoteDef = {
+	id: ClassroomEmoteId,
+	buttonLabel: string,
+	calloutText: string,
+	color: Color3,
+}
+
 export type ClientStatePayload = {
 	roundTimeLeft: number,
 	intermissionLeft: number,
+	activeEventId: ClassroomEventId,
+	activeEventName: string,
+	activeEventLeft: number,
+	isNewPlayer: boolean,
 	teacherPhase: TeacherPhase,
 	teacherName: string,
 	isAiTeacher: boolean,
 	nextTeacherName: string,
+	hasTeacherTicket: boolean,
 	myRole: PlayerRole,
 	myDeskIndex: number,
 	myAction: PrankActionId,
@@ -4912,6 +5067,10 @@ export type ClientStatePayload = {
 	passableDeskIndices: { number },
 	ownedUpgrades: { [string]: boolean },
 	ownedGamepasses: { [string]: boolean },
+	ownedDeskSkins: { [string]: boolean },
+	equippedDeskSkin: string,
+	savedPrefs: { [string]: boolean },
+	dailyStreak: number,
 	earlyWarningActive: boolean,
 	teacherCountdownSec: number,
 	canTeacherTurn: boolean,
@@ -5129,6 +5288,10 @@ MonetizationService.init({
 	grantHallwayPardon = function(player: Player)
 		RoundAndEvidenceService.grantHallwayPardon(player)
 	end,
+	refundFailedDevProduct = function(player: Player, coins: number, reasonMsg: string)
+		DataProfileService.addCoins(player, coins, MonetizationService.hasGamepass(player, "royal_snack_pack"))
+		toastNotifyRemote:FireClient(player, reasonMsg)
+	end,
 	onGamepassUnlocked = function(player: Player, passKey: string)
 		if passKey == "vip_backrow" then
 			RoundAndEvidenceService.relocateVipToBackRow(player)
@@ -5246,13 +5409,17 @@ teacherInspectRemote.OnServerEvent:Connect(function(player: Player, rawDeskIdx: 
 end)
 
 shopUpgradeRemote.OnServerEvent:Connect(function(player: Player, rawUpgradeId: unknown)
-	if not SecurityGuard.checkRateLimit(player, "shop", 0.25, 5) then
+	if not SecurityGuard.checkRateLimit(player, "shop", 0.06, 8) then
 		return
 	end
-	if not SecurityGuard.isValidUpgradeId(rawUpgradeId) then
+	if not SecurityGuard.isValidShopOrPrefCommand(rawUpgradeId) then
 		return
 	end
-	RoundAndEvidenceService.handleBuyF2PUpgrade(player, rawUpgradeId :: string)
+	local cmd = rawUpgradeId :: string
+	if string.sub(cmd, 1, 5) ~= "pref:" and string.sub(cmd, 1, 6) ~= "emote:" and not DataProfileService.isReady(player) then
+		return
+	end
+	RoundAndEvidenceService.handleBuyF2PUpgrade(player, cmd)
 end)
 
 monetizationRemote.OnServerEvent:Connect(function(player: Player, rawKind: unknown, rawKey: unknown)
@@ -5260,6 +5427,9 @@ monetizationRemote.OnServerEvent:Connect(function(player: Player, rawKind: unkno
 		return
 	end
 	if not SecurityGuard.isValidMonetizationRequest(rawKind, rawKey) then
+		return
+	end
+	if not DataProfileService.isReady(player) then
 		return
 	end
 	MonetizationService.handleClientPurchaseRequest(player, rawKind, rawKey)
@@ -5673,6 +5843,7 @@ return table.freeze(ClassroomBuilder)
 -- Lưu trữ tiến trình người chơi bằng DataStoreService có bọc pcall, retry, gộp tiến trình không mất xu khi đang tải và BindToClose an toàn
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -5682,22 +5853,38 @@ local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
 
 type PlayerSavedProfile = GameTypes.PlayerSavedProfile
+type SessionLock = GameTypes.SessionLock
 type LoadState = "none" | "loading" | "loaded" | "failed"
 
-local STORE_NAME = "SneakyClassroomProfile_v1"
+local IS_STUDIO = RunService:IsStudio()
+local STORE_NAME = if IS_STUDIO then "SneakyClassroomProfile_STUDIO_v1" else "SneakyClassroomProfile_v1"
+local SCHEMA_VERSION = 2
+local SESSION_LOCK_TTL_SEC = 300
+local MAX_RECEIPTS_FIFO = 80
 local INITIAL_COINS = 50
-local MAX_DATASTORE_RETRIES = 2
+local MAX_DATASTORE_RETRIES = 3
+local CURRENT_JOB_ID = if #game.JobId > 0 then game.JobId else HttpService:GenerateGUID(false)
 
 local VALID_UPGRADES: { [string]: boolean } = {}
 for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 	VALID_UPGRADES[upg.id] = true
 end
 
+local VALID_DESK_SKINS: { [string]: boolean } = {}
+for _, skin in ipairs(GameConfig.DESK_SKINS) do
+	VALID_DESK_SKINS[skin.id] = true
+end
+
 local DataProfileService = {}
 
 local profiles: { [number]: PlayerSavedProfile } = {}
 local loadStateByUser: { [number]: LoadState } = {}
+local lockOwnedByUser: { [number]: boolean } = {}
+local closingByUser: { [number]: boolean } = {}
 local pendingCoinDeltaByUser: { [number]: number } = {}
+local pendingPrefsByUser: { [number]: { [string]: boolean } } = {}
+local pendingEquippedSkinByUser: { [number]: string } = {}
+local dailyCheckedInSession: { [number]: boolean } = {}
 local dataStore: DataStore? = nil
 
 local okStore, storeResult = pcall(function()
@@ -5707,14 +5894,57 @@ if okStore then
 	dataStore = storeResult
 end
 
+local function createDefaultPrefs(): { [string]: boolean }
+	return {
+		potatoMode = false,
+		disableShadows = false,
+		hideDecorProps = false,
+		disableParticles = false,
+		disableHighlights = false,
+		reduceMotion = false,
+		sfxEnabled = true,
+		bgmEnabled = true,
+		showFps = false,
+	}
+end
+
+local function mergeReceipts(first: { string }, second: { string }): { string }
+	local seen: { [string]: boolean } = {}
+	local out: { string } = {}
+	for _, rid in ipairs(first) do
+		if type(rid) == "string" and #rid > 0 and not seen[rid] then
+			seen[rid] = true
+			table.insert(out, rid)
+		end
+	end
+	for _, rid in ipairs(second) do
+		if type(rid) == "string" and #rid > 0 and not seen[rid] then
+			seen[rid] = true
+			table.insert(out, rid)
+		end
+	end
+	while #out > MAX_RECEIPTS_FIFO do
+		table.remove(out, 1)
+	end
+	return out
+end
+
 local function createDefaultProfile(): PlayerSavedProfile
 	return {
+		SchemaVersion = SCHEMA_VERSION,
+		SessionLock = nil,
+		ProcessedReceipts = {},
 		PrankCoins = INITIAL_COINS,
 		TotalScore = 0,
 		FriendsFramed = 0,
 		TeacherCatches = 0,
 		HallwaySaves = 0,
 		OwnedUpgrades = {},
+		OwnedDeskSkins = { classic_wood = true },
+		EquippedDeskSkin = "classic_wood",
+		ClientPrefs = createDefaultPrefs(),
+		DailyStreak = 0,
+		LastLoginDay = 0,
 	}
 end
 
@@ -5737,6 +5967,8 @@ local function sanitizeProfile(raw: unknown): PlayerSavedProfile
 	clean.FriendsFramed = safeNonNegInt(tbl.FriendsFramed, 0)
 	clean.TeacherCatches = safeNonNegInt(tbl.TeacherCatches, 0)
 	clean.HallwaySaves = safeNonNegInt(tbl.HallwaySaves, 0)
+	clean.DailyStreak = math.min(7, safeNonNegInt(tbl.DailyStreak, 0))
+	clean.LastLoginDay = safeNonNegInt(tbl.LastLoginDay, 0)
 
 	if type(tbl.OwnedUpgrades) == "table" then
 		for k, v in pairs(tbl.OwnedUpgrades :: { [unknown]: unknown }) do
@@ -5745,6 +5977,40 @@ local function sanitizeProfile(raw: unknown): PlayerSavedProfile
 			end
 		end
 	end
+
+	if type(tbl.OwnedDeskSkins) == "table" then
+		for k, v in pairs(tbl.OwnedDeskSkins :: { [unknown]: unknown }) do
+			if type(k) == "string" and #k <= 48 and VALID_DESK_SKINS[k] == true and v == true then
+				clean.OwnedDeskSkins[k] = true
+			end
+		end
+	end
+	clean.OwnedDeskSkins["classic_wood"] = true
+
+	if type(tbl.EquippedDeskSkin) == "string" and VALID_DESK_SKINS[tbl.EquippedDeskSkin] == true and clean.OwnedDeskSkins[tbl.EquippedDeskSkin] == true then
+		clean.EquippedDeskSkin = tbl.EquippedDeskSkin
+	end
+
+	if type(tbl.ClientPrefs) == "table" then
+		for k, v in pairs(tbl.ClientPrefs :: { [unknown]: unknown }) do
+			if type(k) == "string" and GameConfig.CLIENT_PREF_KEYS[k] == true and type(v) == "boolean" then
+				clean.ClientPrefs[k] = v
+			end
+		end
+	end
+
+	if type(tbl.ProcessedReceipts) == "table" then
+		local rawReceipts: { string } = {}
+		for _, rid in ipairs(tbl.ProcessedReceipts :: { unknown }) do
+			if type(rid) == "string" and #rid > 0 then
+				table.insert(rawReceipts, rid)
+			end
+		end
+		clean.ProcessedReceipts = mergeReceipts(rawReceipts, {})
+	end
+
+	clean.SchemaVersion = SCHEMA_VERSION
+	clean.SessionLock = nil
 
 	return clean
 end
@@ -5756,13 +6022,44 @@ local function cloneProfile(src: PlayerSavedProfile): PlayerSavedProfile
 			upgradesCopy[k] = true
 		end
 	end
+	local skinsCopy: { [string]: boolean } = {}
+	for k, v in pairs(src.OwnedDeskSkins) do
+		if v == true then
+			skinsCopy[k] = true
+		end
+	end
+	skinsCopy["classic_wood"] = true
+
+	local prefsCopy: { [string]: boolean } = {}
+	for k, v in pairs(src.ClientPrefs) do
+		if GameConfig.CLIENT_PREF_KEYS[k] == true and type(v) == "boolean" then
+			prefsCopy[k] = v
+		end
+	end
+
+	local lockCopy: SessionLock? = nil
+	if src.SessionLock then
+		lockCopy = {
+			jobId = src.SessionLock.jobId,
+			lockedAt = src.SessionLock.lockedAt,
+		}
+	end
+
 	return {
+		SchemaVersion = SCHEMA_VERSION,
+		SessionLock = lockCopy,
+		ProcessedReceipts = mergeReceipts(src.ProcessedReceipts, {}),
 		PrankCoins = src.PrankCoins,
 		TotalScore = src.TotalScore,
 		FriendsFramed = src.FriendsFramed,
 		TeacherCatches = src.TeacherCatches,
 		HallwaySaves = src.HallwaySaves,
 		OwnedUpgrades = upgradesCopy,
+		OwnedDeskSkins = skinsCopy,
+		EquippedDeskSkin = src.EquippedDeskSkin,
+		ClientPrefs = prefsCopy,
+		DailyStreak = src.DailyStreak,
+		LastLoginDay = src.LastLoginDay,
 	}
 end
 
@@ -5790,6 +6087,7 @@ local function ensureLeaderstats(player: Player): (IntValue?, IntValue?)
 		folder.Parent = player
 		ls = folder
 	end
+	assert(ls, "Missing leaderstats folder")
 	local coinsVal = ls:FindFirstChild("Xu Quậy")
 	if not coinsVal then
 		local iv = Instance.new("IntValue")
@@ -5841,42 +6139,80 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 	end
 
 	loadStateByUser[userId] = "loading"
+	lockOwnedByUser[userId] = false
 	pendingCoinDeltaByUser[userId] = 0
 
 	local loaded: unknown = nil
 	local loadOk = false
 
 	for attempt = 1, MAX_DATASTORE_RETRIES do
-		local ok, res = pcall(function()
-			return (dataStore :: DataStore):GetAsync("u_" .. tostring(userId))
+		local acquired: PlayerSavedProfile? = nil
+		local lockBusy = false
+		local ok, errOrRes = pcall(function()
+			return (dataStore :: DataStore):UpdateAsync("u_" .. tostring(userId), function(oldRaw: unknown): PlayerSavedProfile?
+				acquired = nil
+				lockBusy = false
+				local nowSec = os.time()
+				if type(oldRaw) == "table" then
+					local oldTbl = oldRaw :: { [string]: unknown }
+					local oldLock = oldTbl.SessionLock
+					if type(oldLock) == "table" then
+						local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+						local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId :: string else ""
+						local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt :: number else 0
+						if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+							lockBusy = true
+							return nil
+						end
+					end
+				end
+				local mig = sanitizeProfile(oldRaw)
+				mig.SchemaVersion = SCHEMA_VERSION
+				mig.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+				acquired = mig
+				return mig
+			end)
 		end)
-		if ok then
-			loaded = res
+		if ok and acquired ~= nil and not lockBusy then
+			loaded = errOrRes
 			loadOk = true
 			break
 		end
 		if attempt < MAX_DATASTORE_RETRIES then
-			task.wait(0.35 * attempt)
+			task.wait(0.5 * attempt)
 		end
 	end
 
 	if player.Parent == nil then
 		profiles[userId] = nil
 		loadStateByUser[userId] = nil
+		lockOwnedByUser[userId] = nil
+		closingByUser[userId] = nil
 		pendingCoinDeltaByUser[userId] = nil
+		pendingPrefsByUser[userId] = nil
+		pendingEquippedSkinByUser[userId] = nil
+		dailyCheckedInSession[userId] = nil
 		return sessionProfile
 	end
 
 	if not loadOk then
 		loadStateByUser[userId] = "failed"
+		lockOwnedByUser[userId] = false
 		pendingCoinDeltaByUser[userId] = nil
+		pendingPrefsByUser[userId] = nil
+		pendingEquippedSkinByUser[userId] = nil
 		return sessionProfile
 	end
 
 	local diskProfile = sanitizeProfile(loaded)
+	diskProfile.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = os.time() }
 	local cur = profiles[userId]
 	local deltaCoins = pendingCoinDeltaByUser[userId] or 0
+	local pendingPrefs = pendingPrefsByUser[userId]
+	local pendingSkin = pendingEquippedSkinByUser[userId]
 	pendingCoinDeltaByUser[userId] = nil
+	pendingPrefsByUser[userId] = nil
+	pendingEquippedSkinByUser[userId] = nil
 
 	if cur then
 		diskProfile.PrankCoins = math.max(0, diskProfile.PrankCoins + deltaCoins)
@@ -5889,12 +6225,240 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 				diskProfile.OwnedUpgrades[uk] = true
 			end
 		end
+		for sk, sv in pairs(cur.OwnedDeskSkins) do
+			if sv == true and VALID_DESK_SKINS[sk] == true then
+				diskProfile.OwnedDeskSkins[sk] = true
+			end
+		end
+		diskProfile.ProcessedReceipts = mergeReceipts(diskProfile.ProcessedReceipts, cur.ProcessedReceipts)
+		if pendingSkin and VALID_DESK_SKINS[pendingSkin] == true and diskProfile.OwnedDeskSkins[pendingSkin] == true then
+			diskProfile.EquippedDeskSkin = pendingSkin
+		elseif cur.EquippedDeskSkin ~= "classic_wood" and diskProfile.OwnedDeskSkins[cur.EquippedDeskSkin] == true then
+			diskProfile.EquippedDeskSkin = cur.EquippedDeskSkin
+		end
+	elseif pendingSkin and VALID_DESK_SKINS[pendingSkin] == true and diskProfile.OwnedDeskSkins[pendingSkin] == true then
+		diskProfile.EquippedDeskSkin = pendingSkin
+	end
+
+	-- Giữ nguyên các công tắc Cài Đặt Máy Yếu / Âm Thanh người chơi vừa bấm trong lúc GetAsync đang tải
+	if pendingPrefs then
+		for pk, pv in pairs(pendingPrefs) do
+			if GameConfig.CLIENT_PREF_KEYS[pk] == true then
+				diskProfile.ClientPrefs[pk] = pv
+			end
+		end
+		diskProfile.ClientPrefs.potatoMode = (diskProfile.ClientPrefs.disableShadows == true)
+			and (diskProfile.ClientPrefs.hideDecorProps == true)
+			and (diskProfile.ClientPrefs.disableParticles == true)
+			and (diskProfile.ClientPrefs.disableHighlights == true)
+			and (diskProfile.ClientPrefs.reduceMotion == true)
 	end
 
 	profiles[userId] = diskProfile
 	loadStateByUser[userId] = "loaded"
+	lockOwnedByUser[userId] = true
 	DataProfileService.syncLeaderstats(player)
 	return diskProfile
+end
+
+function DataProfileService.isLoading(player: Player): boolean
+	local st = loadStateByUser[player.UserId]
+	return st == "none" or st == "loading"
+end
+
+function DataProfileService.isReady(player: Player): boolean
+	local uid = player.UserId
+	return profiles[uid] ~= nil and not closingByUser[uid] and (lockOwnedByUser[uid] == true or IS_STUDIO)
+end
+
+function DataProfileService.canPersist(player: Player): boolean
+	local uid = player.UserId
+	return dataStore ~= nil
+		and profiles[uid] ~= nil
+		and loadStateByUser[uid] == "loaded"
+		and lockOwnedByUser[uid] == true
+		and not closingByUser[uid]
+end
+
+function DataProfileService.hasProcessedReceipt(player: Player, purchaseId: string): boolean
+	local prof = profiles[player.UserId]
+	if not prof or purchaseId == "" then
+		return false
+	end
+	return table.find(prof.ProcessedReceipts, purchaseId) ~= nil
+end
+
+function DataProfileService.commitReceipt(player: Player, purchaseId: string): (boolean, boolean)
+	if purchaseId == "" then
+		return false, false
+	end
+	local uid = player.UserId
+	local prof = profiles[uid]
+	if prof and table.find(prof.ProcessedReceipts, purchaseId) ~= nil then
+		return true, false
+	end
+	if not dataStore and IS_STUDIO and prof then
+		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		return true, true
+	end
+	if not DataProfileService.canPersist(player) or not prof then
+		return false, false
+	end
+
+	local snapshot = cloneProfile(prof)
+	local lockStolen = false
+	local alreadyOnDisk = false
+	local ok, errOrRes = pcall(function()
+		return (dataStore :: DataStore):UpdateAsync("u_" .. tostring(uid), function(oldRaw: unknown): PlayerSavedProfile?
+			lockStolen = false
+			alreadyOnDisk = false
+			local nowSec = os.time()
+			if type(oldRaw) == "table" then
+				local oldTbl = oldRaw :: { [string]: unknown }
+				local oldLock = oldTbl.SessionLock
+				if type(oldLock) == "table" then
+					local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+					local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId :: string else ""
+					local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt :: number else 0
+					if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+						lockStolen = true
+						return nil
+					end
+				end
+			end
+			local prev = sanitizeProfile(oldRaw)
+			if table.find(prev.ProcessedReceipts, purchaseId) ~= nil then
+				alreadyOnDisk = true
+				return nil
+			end
+			local merged = cloneProfile(snapshot)
+			merged.TotalScore = math.max(prev.TotalScore, merged.TotalScore)
+			merged.FriendsFramed = math.max(prev.FriendsFramed, merged.FriendsFramed)
+			merged.TeacherCatches = math.max(prev.TeacherCatches, merged.TeacherCatches)
+			merged.HallwaySaves = math.max(prev.HallwaySaves, merged.HallwaySaves)
+			for uk, uv in pairs(prev.OwnedUpgrades) do
+				if uv == true and VALID_UPGRADES[uk] == true then
+					merged.OwnedUpgrades[uk] = true
+				end
+			end
+			for sk, sv in pairs(prev.OwnedDeskSkins) do
+				if sv == true and VALID_DESK_SKINS[sk] == true then
+					merged.OwnedDeskSkins[sk] = true
+				end
+			end
+			if prev.LastLoginDay > merged.LastLoginDay then
+				merged.LastLoginDay = prev.LastLoginDay
+				merged.DailyStreak = prev.DailyStreak
+			end
+			merged.ProcessedReceipts = mergeReceipts(mergeReceipts(prev.ProcessedReceipts, merged.ProcessedReceipts), { purchaseId })
+			merged.SchemaVersion = SCHEMA_VERSION
+			merged.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+			return merged
+		end)
+	end)
+
+	if lockStolen then
+		lockOwnedByUser[uid] = false
+		return false, false
+	end
+	if alreadyOnDisk then
+		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		return true, false
+	end
+	if ok and errOrRes ~= nil then
+		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		return true, true
+	end
+	return false, false
+end
+
+-- Điểm danh hàng ngày (1 lần/ngày UTC, chuỗi 1..7 ngày thưởng 40..130 Xu Quậy Phá)
+function DataProfileService.tryClaimDailyLogin(player: Player): (boolean, number, number)
+	local uid = player.UserId
+	if dailyCheckedInSession[uid] then
+		return false, 0, 0
+	end
+	-- Chờ hồ sơ tải xong (hoặc Studio cục bộ không có DataStore) để tránh cấp trùng ngày
+	local st = loadStateByUser[uid]
+	if st == "none" or st == "loading" then
+		return false, 0, 0
+	end
+
+	dailyCheckedInSession[uid] = true
+	local prof = DataProfileService.getProfile(player)
+	local today = math.floor(os.time() / 86400)
+	if prof.LastLoginDay >= today then
+		return false, prof.DailyStreak, 0
+	end
+
+	if prof.LastLoginDay == (today - 1) then
+		prof.DailyStreak = math.min(7, prof.DailyStreak + 1)
+	else
+		prof.DailyStreak = 1
+	end
+	prof.LastLoginDay = today
+
+	local bonusCoins = 25 + prof.DailyStreak * 15
+	prof.PrankCoins += bonusCoins
+	DataProfileService.syncLeaderstats(player)
+	return true, prof.DailyStreak, bonusCoins
+end
+
+function DataProfileService.setEquippedDeskSkin(player: Player, skinId: string)
+	if VALID_DESK_SKINS[skinId] ~= true then
+		return
+	end
+	local uid = player.UserId
+	local prof = DataProfileService.getProfile(player)
+	prof.EquippedDeskSkin = skinId
+	if loadStateByUser[uid] == "loading" then
+		pendingEquippedSkinByUser[uid] = skinId
+	end
+end
+
+function DataProfileService.setClientPref(player: Player, prefKey: string, enabled: boolean)
+	if GameConfig.CLIENT_PREF_KEYS[prefKey] ~= true then
+		return
+	end
+	local uid = player.UserId
+	local prof = DataProfileService.getProfile(player)
+	local trackPending = (loadStateByUser[uid] == "loading")
+	local pMap: { [string]: boolean }? = nil
+	if trackPending then
+		local existing = pendingPrefsByUser[uid]
+		if not existing then
+			existing = {}
+			pendingPrefsByUser[uid] = existing
+		end
+		pMap = existing
+	end
+
+	if prefKey == "potatoMode" then
+		prof.ClientPrefs.potatoMode = enabled
+		prof.ClientPrefs.disableShadows = enabled
+		prof.ClientPrefs.hideDecorProps = enabled
+		prof.ClientPrefs.disableParticles = enabled
+		prof.ClientPrefs.disableHighlights = enabled
+		prof.ClientPrefs.reduceMotion = enabled
+		if pMap then
+			pMap.potatoMode = enabled
+			pMap.disableShadows = enabled
+			pMap.hideDecorProps = enabled
+			pMap.disableParticles = enabled
+			pMap.disableHighlights = enabled
+			pMap.reduceMotion = enabled
+		end
+	else
+		prof.ClientPrefs[prefKey] = enabled
+		if pMap then
+			pMap[prefKey] = enabled
+		end
+		prof.ClientPrefs.potatoMode = (prof.ClientPrefs.disableShadows == true)
+			and (prof.ClientPrefs.hideDecorProps == true)
+			and (prof.ClientPrefs.disableParticles == true)
+			and (prof.ClientPrefs.disableHighlights == true)
+			and (prof.ClientPrefs.reduceMotion == true)
+	end
 end
 
 -- Luôn non-yielding & trả đúng bảng phiên duy nhất (không bao giờ đánh rơi Xu kiếm được trong lúc GetAsync đang chạy)
@@ -5937,22 +6501,41 @@ function DataProfileService.spendCoins(player: Player, cost: number): boolean
 	return true
 end
 
-function DataProfileService.saveProfile(player: Player)
+function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
 	local userId = player.UserId
 	local profile = profiles[userId]
 	if not profile or not dataStore or userId <= 0 then
 		return
 	end
-	-- Chống ghi đè mất dữ liệu gốc nếu lần GetAsync ban đầu chưa hoàn tất hoặc gặp lỗi mạng
-	if loadStateByUser[userId] ~= "loaded" then
+	-- Chống ghi đè mất dữ liệu gốc nếu lần UpdateAsync chiếm khóa ban đầu chưa hoàn tất hoặc không giữ khóa
+	if loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
 		return
 	end
 
 	local snapshot = cloneProfile(profile)
+	local lockStolen = false
 	pcall(function()
-		(dataStore :: DataStore):UpdateAsync("u_" .. tostring(userId), function(oldRaw: unknown): PlayerSavedProfile
+		(dataStore :: DataStore):UpdateAsync("u_" .. tostring(userId), function(oldRaw: unknown): PlayerSavedProfile?
+			lockStolen = false
+			local nowSec = os.time()
+			if type(oldRaw) == "table" then
+				local oldTbl = oldRaw :: { [string]: unknown }
+				local prevLock = oldTbl.SessionLock
+				if type(prevLock) == "table" then
+					local lockTbl = prevLock :: { jobId: unknown, lockedAt: unknown }
+					local lockJob = if type(lockTbl.jobId) == "string" then lockTbl.jobId :: string else ""
+					local lockedAt = if type(lockTbl.lockedAt) == "number" then lockTbl.lockedAt :: number else 0
+					if lockJob ~= "" and lockJob ~= CURRENT_JOB_ID and (nowSec - lockedAt) < SESSION_LOCK_TTL_SEC then
+						lockStolen = true
+						return nil
+					end
+				end
+			end
 			if type(oldRaw) ~= "table" then
-				return snapshot
+				local fresh = cloneProfile(snapshot)
+				fresh.SchemaVersion = SCHEMA_VERSION
+				fresh.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
+				return fresh
 			end
 			local prev = sanitizeProfile(oldRaw)
 			local merged = cloneProfile(snapshot)
@@ -5965,17 +6548,38 @@ function DataProfileService.saveProfile(player: Player)
 					merged.OwnedUpgrades[uk] = true
 				end
 			end
+			for sk, sv in pairs(prev.OwnedDeskSkins) do
+				if sv == true and VALID_DESK_SKINS[sk] == true then
+					merged.OwnedDeskSkins[sk] = true
+				end
+			end
+			if prev.LastLoginDay > merged.LastLoginDay then
+				merged.LastLoginDay = prev.LastLoginDay
+				merged.DailyStreak = prev.DailyStreak
+			end
+			merged.ProcessedReceipts = mergeReceipts(prev.ProcessedReceipts, merged.ProcessedReceipts)
+			merged.SchemaVersion = SCHEMA_VERSION
+			merged.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
 			return merged
 		end)
 	end)
+	if lockStolen then
+		lockOwnedByUser[userId] = false
+	end
 end
 
 function DataProfileService.releaseProfile(player: Player)
-	DataProfileService.saveProfile(player)
 	local uid = player.UserId
+	closingByUser[uid] = true
+	DataProfileService.saveProfile(player, true)
 	profiles[uid] = nil
 	loadStateByUser[uid] = nil
+	lockOwnedByUser[uid] = nil
+	closingByUser[uid] = nil
 	pendingCoinDeltaByUser[uid] = nil
+	pendingPrefsByUser[uid] = nil
+	pendingEquippedSkinByUser[uid] = nil
+	dailyCheckedInSession[uid] = nil
 end
 
 function DataProfileService.init()
@@ -5987,13 +6591,26 @@ function DataProfileService.init()
 		task.spawn(DataProfileService.loadProfile, player)
 	end)
 
+	-- Tự động sao lưu định kỳ mỗi 180s (từng người cách 0.25s tránh nghẽn quota DataStore)
+	task.spawn(function()
+		while true do
+			task.wait(180)
+			for _, player in ipairs(Players:GetPlayers()) do
+				if player.Parent ~= nil and profiles[player.UserId] and loadStateByUser[player.UserId] == "loaded" then
+					DataProfileService.saveProfile(player)
+					task.wait(0.25)
+				end
+			end
+		end
+	end)
+
 	game:BindToClose(function()
 		local pending = 0
 		for _, player in ipairs(Players:GetPlayers()) do
 			if profiles[player.UserId] and loadStateByUser[player.UserId] == "loaded" then
 				pending += 1
 				task.spawn(function()
-					DataProfileService.saveProfile(player)
+					DataProfileService.saveProfile(player, true)
 					pending -= 1
 				end)
 			end
@@ -6026,6 +6643,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
+local DataProfileService = require(script.Parent:WaitForChild("DataProfileService"))
 
 type ReceiptInfo = GameTypes.ReceiptInfo
 
@@ -6036,6 +6654,7 @@ export type PurchaseCallbacks = {
 	grantTeacherTicket: (player: Player) -> (),
 	spawnRowHotpotBomb: (player: Player) -> boolean,
 	grantHallwayPardon: (player: Player) -> (),
+	refundFailedDevProduct: (player: Player, coins: number, reasonMsg: string) -> (),
 	onGamepassUnlocked: (player: Player, passKey: string) -> (),
 	notifyPlayer: (player: Player, msg: string) -> (),
 }
@@ -6076,11 +6695,27 @@ function MonetizationService.preloadPlayerPasses(player: Player)
 				ownedPassesCache[ck] = false
 			else
 				task.spawn(function()
-					local ok, owns = pcall(function()
-						return MarketplaceService:UserOwnsGamePassAsync(userId, item.assetId)
-					end)
-					if player.Parent ~= nil then
-						ownedPassesCache[ck] = (ok and owns == true)
+					local ok = false
+					local owns = false
+					for attempt = 1, 2 do
+						local callOk, callRes = pcall(function()
+							return MarketplaceService:UserOwnsGamePassAsync(userId, item.assetId)
+						end)
+						if callOk then
+							ok = true
+							owns = (callRes == true)
+							break
+						end
+						if attempt == 1 then
+							task.wait(2.0)
+						end
+					end
+					if player.Parent ~= nil and ok then
+						ownedPassesCache[ck] = owns
+						-- Nếu chủ VIP Cuối Lớp vừa vào phòng và kết quả API về sau lúc xếp bàn đầu, tự dời lên bàn VIP cuối lớp
+						if owns and passKey == "vip_backrow" and callbacksRef then
+							callbacksRef.onGamepassUnlocked(player, passKey)
+						end
 					end
 				end)
 			end
@@ -6104,7 +6739,7 @@ function MonetizationService.getOwnedGamepassesMap(player: Player): { [string]: 
 	return out
 end
 
-local function executeDevProductEffect(player: Player, productKey: string): boolean
+local function executeDevProductEffect(player: Player, productKey: string, fromRealReceipt: boolean): boolean
 	local cb = callbacksRef
 	if not cb then
 		return false
@@ -6118,8 +6753,13 @@ local function executeDevProductEffect(player: Player, productKey: string): bool
 		local spawned = cb.spawnRowHotpotBomb(player)
 		if spawned then
 			cb.notifyPlayer(player, "🌶️ Đã thả Nồi Lẩu Siêu Cay sang bàn đối thủ trong lớp!")
+			return true
 		end
-		return spawned
+		if fromRealReceipt then
+			cb.refundFailedDevProduct(player, 75, "🌶️ Đúng lúc giờ ra chơi/soi lớp! Đã hoàn +75 Xu Quậy Phá thay thế!")
+			return true
+		end
+		return false
 	elseif productKey == "instant_hallway_pardon" then
 		if cb.isPlayerInHallway(player) then
 			cb.grantHallwayPardon(player)
@@ -6190,7 +6830,7 @@ function MonetizationService.handleClientPurchaseRequest(player: Player, kind: u
 		end
 
 		if isStudioFree then
-			executeDevProductEffect(player, itemKey)
+			executeDevProductEffect(player, itemKey, false)
 			return
 		end
 
@@ -6256,13 +6896,31 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 
+		local waited = 0.0
+		while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
+			task.wait(0.25)
+			waited += 0.25
+		end
+		if player.Parent == nil then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
+		if DataProfileService.hasProcessedReceipt(player, purchaseId) then
+			recordProcessedReceipt(purchaseId)
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+
 		for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
 			if item.assetId > 0 and item.assetId == productId then
-				local ok = executeDevProductEffect(player, key)
-				if ok then
-					recordProcessedReceipt(purchaseId)
-					return Enum.ProductPurchaseDecision.PurchaseGranted
+				local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
+				if not committed then
+					return Enum.ProductPurchaseDecision.NotProcessedYet
 				end
+				recordProcessedReceipt(purchaseId)
+				if isFresh then
+					executeDevProductEffect(player, key, true)
+				end
+				return Enum.ProductPurchaseDecision.PurchaseGranted
 			end
 		end
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -6472,6 +7130,8 @@ function RagdollService.launchPlayerOutWindow(
 		if root and root.Parent and hum and hum.Parent and hum.Health > 0 then
 			if root.Position.X > (GameConfig.LEFT_WINDOW_WALL_X - 1.5) or root.Position.Y < -2.0 then
 				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+				hum.PlatformStand = false
 				root.CFrame = CFrame.new(
 					GameConfig.HALLWAY_CENTER_X,
 					3.4,
@@ -6590,11 +7250,13 @@ local deskIndexByUserId: { [number]: number } = {}
 local botModelsByDesk: { [number]: Model } = {}
 local deskPropModelByDesk: { [number]: Model } = {}
 local deskPropActionByDesk: { [number]: string } = {}
+local appliedDeskSkinByDesk: { [number]: string } = {}
 local activeEvidence: ActiveEvidenceState? = nil
 local evidenceVisualPart: Part? = nil
 local evidenceFlightToken: number = 0
 
 local lastPassClockByUser: { [number]: number } = {}
+local lastEmoteClockByUser: { [number]: number } = {}
 local returnShieldUntilByDesk: { [number]: number } = {}
 local hallwayLaunchTimeByDesk: { [number]: number } = {}
 local hallwayCooldownByUserKey: { [string]: number } = {}
@@ -6608,19 +7270,28 @@ type RoundMission = {
 	done: boolean,
 }
 
-local MISSION_POOL: { { id: string, label: string, reward: number } } = table.freeze({
-	table.freeze({ id = "frame_one", label = "😈 Đổ tội bạn học 1 lần (+40 Xu)", reward = 40 }),
-	table.freeze({ id = "reach_combo", label = "🔥 Đạt Combo x1.50 (+35 Xu)", reward = 35 }),
-	table.freeze({ id = "chalk_hit", label = "🎯 Ném phấn trúng bảng 1 lần (+35 Xu)", reward = 35 }),
-	table.freeze({ id = "score_180", label = "🍲 Đạt 180 điểm quậy tiết này (+40 Xu)", reward = 40 }),
-})
+local MISSION_POOL: { { id: string, label: string, reward: number } } = {
+	{ id = "frame_one", label = "😈 Đổ tội bạn học 1 lần (+40 Xu)", reward = 40 },
+	{ id = "reach_combo", label = "🔥 Đạt Combo x1.50 (+35 Xu)", reward = 35 },
+	{ id = "chalk_hit", label = "🎯 Ném phấn trúng bảng 1 lần (+35 Xu)", reward = 35 },
+	{ id = "score_180", label = "🍲 Đạt 180 điểm quậy tiết này (+40 Xu)", reward = 40 },
+}
+for _, missionEntry in ipairs(MISSION_POOL) do
+	table.freeze(missionEntry)
+end
+table.freeze(MISSION_POOL)
 
 local missionByUser: { [number]: RoundMission } = {}
 local teacherRoundCatchesByUser: { [number]: number } = {}
 
 local roundNumber: number = 1
 local roundTimeLeft: number = GameConfig.ROUND_DURATION_SEC
+local lastClockRoundedSec: number = -1
 local intermissionLeft: number = 0.0
+local eventTriggeredThisRound: boolean = false
+local activeEventId: GameTypes.ClassroomEventId = "none"
+local activeEventName: string = ""
+local activeEventLeft: number = 0.0
 local prankTickAccum: number = 0.0
 local botTickAccum: number = 0.0
 local spatialTickAccum: number = 0.0
@@ -6670,12 +7341,17 @@ local function tryCompleteMission(player: Player, missionId: string)
 	end
 	m.done = true
 	local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
-	DataProfileService.addCoins(player, m.reward, has2x)
+	local eventMult = if activeEventId == "double_coins" then 2 else 1
+	local baseReward = m.reward * eventMult
+	local shownReward = if has2x then baseReward * 2 else baseReward
+	DataProfileService.addCoins(player, baseReward, has2x)
+	local prof = DataProfileService.getProfile(player)
+	prof.TotalScore += 30
 	local dIdx = deskIndexByUserId[player.UserId] or 0
 	if dIdx > 0 then
 		desks[dIdx].roundScore += 30
 	end
-	notifyPlayer(player, string.format("⭐ HOÀN THÀNH NHIỆM VỤ TIẾT! (+%d Xu Quậy Phá)", m.reward))
+	notifyPlayer(player, string.format("⭐ HOÀN THÀNH NHIỆM VỤ TIẾT! (+%d Xu Quậy Phá)", shownReward))
 end
 
 local function setDeskOccupant(slot: DeskOccupantState, newUserId: number, newName: string, isBot: boolean)
@@ -6888,6 +7564,63 @@ local function destroyDeskPropVisual(deskIdx: number)
 		deskPropModelByDesk[deskIdx] = nil
 	end
 	deskPropActionByDesk[deskIdx] = ""
+end
+
+local function findDeskSkinDef(skinId: string): GameTypes.DeskSkinDef
+	for _, skin in ipairs(GameConfig.DESK_SKINS) do
+		if skin.id == skinId then
+			return skin
+		end
+	end
+	return GameConfig.DESK_SKINS[1]
+end
+
+-- Áp dụng Skin Bàn Học 3D (gỗ / pastel / neon RGB / vàng trùm quậy) trực tiếp lên Desk_XX
+local function applyDeskSkinVisual(deskIdx: number, skinId: string)
+	if appliedDeskSkinByDesk[deskIdx] == skinId then
+		return
+	end
+	local mapFolder = mapFolderRef
+	local desksFolder = if mapFolder then mapFolder:FindFirstChild("Desks") else nil
+	local deskModel = if desksFolder then desksFolder:FindFirstChild(string.format("Desk_%02d", deskIdx)) else nil
+	if not deskModel then
+		return
+	end
+
+	local skin = findDeskSkinDef(skinId)
+	local top = deskModel:FindFirstChild("DeskTop")
+	if top and top:IsA("BasePart") then
+		top.Color = skin.topColor
+		top.Material = skin.topMaterial
+	end
+	local legL = deskModel:FindFirstChild("LegLeft")
+	if legL and legL:IsA("BasePart") then
+		legL.Color = skin.legColor
+	end
+	local legR = deskModel:FindFirstChild("LegRight")
+	if legR and legR:IsA("BasePart") then
+		legR.Color = skin.legColor
+	end
+
+	local oldTrim = deskModel:FindFirstChild("SkinNeonTrim")
+	if oldTrim then
+		oldTrim:Destroy()
+	end
+
+	if skin.accentColor ~= nil and top and top:IsA("BasePart") then
+		local trim = Instance.new("Part")
+		trim.Name = "SkinNeonTrim"
+		trim.Size = Vector3.new(4.26, 0.14, 0.14)
+		trim.Position = top.Position + Vector3.new(0, 0.02, -1.32)
+		trim.Anchored = true
+		trim.CanCollide = false
+		trim.Color = skin.accentColor
+		trim.Material = Enum.Material.Neon
+		trim:SetAttribute("IsLowEndDecor", true)
+		trim.Parent = deskModel
+	end
+
+	appliedDeskSkinByDesk[deskIdx] = skin.id
 end
 
 -- Dựng đạo cụ 3D trực quan riêng biệt cho đủ 6 trạng thái bàn học (bao gồm Sách Giáo Khoa & Nồi Lẩu Mini bốc khói)
@@ -7441,6 +8174,7 @@ local function positionPlayerCharacterForRole(player: Player, deskIndex: number,
 			hum.WalkSpeed = 0
 			hum.JumpPower = 0
 			hum.PlatformStand = true
+			root.CFrame = CFrame.new(0, 3.0, -21.8) * CFrame.Angles(math.rad(-75), math.pi, math.rad(14))
 		elseif phase == "SCANNING_CLASS" then
 			hum.WalkSpeed = 20
 			hum.JumpPower = 50
@@ -7490,7 +8224,9 @@ local function applyTeacherPvPPhasePose(phase: GameTypes.TeacherPhase)
 		hum.JumpPower = 0
 		hum.PlatformStand = true
 		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = CFrame.new(root.Position.X, math.max(2.6, root.Position.Y), root.Position.Z)
+		local safeX = math.clamp(root.Position.X, -20.0, 20.0)
+		local safeZ = math.clamp(root.Position.Z, -22.2, 22.0)
+		root.CFrame = CFrame.new(safeX, math.max(2.6, root.Position.Y), safeZ)
 			* CFrame.Angles(math.rad(-75), math.pi, math.rad(14))
 	elseif phase == "SCANNING_CLASS" then
 		hum.PlatformStand = false
@@ -7499,9 +8235,11 @@ local function applyTeacherPvPPhasePose(phase: GameTypes.TeacherPhase)
 		hum.JumpPower = 50
 		root.AssemblyAngularVelocity = Vector3.zero
 		local pos = root.Position
-		-- Tránh đặt trùng hộp va chạm TeacherDesk (X trong [-3.25, 3.25], Z trong [-19.0, -16.0])
-		local safeZ = if math.abs(pos.X) <= 4.0 and pos.Z > -19.8 and pos.Z < -15.0 then -21.2 else math.min(pos.Z, -14.5)
-		root.CFrame = CFrame.new(pos.X, math.max(3.8, pos.Y), safeZ) * CFrame.Angles(0, math.pi, 0)
+		-- Tránh đặt trùng hộp va chạm TeacherDesk (X trong [-3.25, 3.25], Z trong [-19.0, -16.0]) và kẹp biên phòng
+		local safeX = math.clamp(pos.X, -20.0, 20.0)
+		local rawZ = if math.abs(safeX) <= 4.0 and pos.Z > -19.8 and pos.Z < -15.0 then -21.2 else math.min(pos.Z, -14.5)
+		local safeZ = math.clamp(rawZ, -23.5, -14.5)
+		root.CFrame = CFrame.new(safeX, math.max(3.8, pos.Y), safeZ) * CFrame.Angles(0, math.pi, 0)
 	elseif phase == "WRITING_BOARD" then
 		hum.PlatformStand = false
 		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
@@ -7545,6 +8283,7 @@ local function spawnBotInSlot(slot: DeskOccupantState)
 	slot.roundFrames = 0
 	slot.roundChalkSaves = 0
 	spawnBotModelAtDesk(slot.deskIndex, bName)
+	applyDeskSkinVisual(slot.deskIndex, "classic_wood")
 	updateDeskPropVisual(slot.deskIndex)
 end
 
@@ -7626,7 +8365,8 @@ local function reclaimOneFarthestBot(excludeDeskIdx: number)
 	local bestMinDistToHuman = -1.0
 	for _, slot in ipairs(desks) do
 		if slot.isBot and slot.deskIndex ~= excludeDeskIdx then
-			local holdingEv = (activeEvidence ~= nil and activeEvidence.deskIndex == slot.deskIndex)
+			local ev = activeEvidence
+			local holdingEv = (ev ~= nil and ev.deskIndex == slot.deskIndex)
 			if not holdingEv then
 				local minHumanDist = math.huge
 				for _, other in ipairs(desks) do
@@ -7655,11 +8395,12 @@ local function reclaimOneFarthestBot(excludeDeskIdx: number)
 end
 
 function RoundAndEvidenceService.assignPlayerToDesk(player: Player)
-	if not missionByUser[player.UserId] then
-		assignRandomMission(player.UserId)
-	end
 	local teacher = TeacherController.getCurrentTeacher()
-	if teacher and teacher.UserId == player.UserId then
+	local isTeacher = (teacher ~= nil and teacher.UserId == player.UserId)
+	if not missionByUser[player.UserId] then
+		assignRandomMission(player.UserId, isTeacher)
+	end
+	if isTeacher then
 		positionPlayerCharacterForRole(player, 0, true)
 		return
 	end
@@ -7688,7 +8429,8 @@ function RoundAndEvidenceService.assignPlayerToDesk(player: Player)
 		if desks[idx].occupantUserId == 0 or desks[idx].isBot then
 			if desks[idx].isBot then
 				replacedBot = true
-				if activeEvidence and activeEvidence.deskIndex == idx then
+				local ev = activeEvidence
+				if ev and ev.deskIndex == idx then
 					activeEvidence = nil
 					updateEvidenceVisual()
 				end
@@ -7711,6 +8453,8 @@ function RoundAndEvidenceService.assignPlayerToDesk(player: Player)
 		slot.roundFrames = 0
 		slot.roundChalkSaves = 0
 		updateDeskPropVisual(chosenIdx)
+		local prof = DataProfileService.getProfile(player)
+		applyDeskSkinVisual(chosenIdx, prof.EquippedDeskSkin)
 		positionPlayerCharacterForRole(player, chosenIdx, false)
 
 		-- Nếu ngồi vào ghế trống mà tổng số bàn đang vượt ngưỡng tối thiểu và vẫn còn Bot, thu hồi 1 Bot xa nhất
@@ -7731,7 +8475,8 @@ function RoundAndEvidenceService.relocateVipToBackRow(player: Player)
 		return
 	end
 	for idx = 16, 13, -1 do
-		local botHoldsEvidence = (activeEvidence ~= nil and activeEvidence.deskIndex == idx)
+		local ev = activeEvidence
+		local botHoldsEvidence = (ev ~= nil and ev.deskIndex == idx)
 		if (desks[idx].occupantUserId == 0 or desks[idx].isBot) and not botHoldsEvidence then
 			local oldSlot = desks[curIdx]
 			if desks[idx].isBot then
@@ -7743,15 +8488,19 @@ function RoundAndEvidenceService.relocateVipToBackRow(player: Player)
 			local prevFrames = oldSlot.roundFrames
 			local prevSaves = oldSlot.roundChalkSaves
 			local prevAct = oldSlot.currentAction
-			if activeEvidence and activeEvidence.deskIndex == curIdx then
-				activeEvidence.deskIndex = idx
+			local curEv = activeEvidence
+			if curEv and curEv.deskIndex == curIdx then
+				curEv.deskIndex = idx
 				updateEvidenceVisual()
 			end
 			hallwayLaunchTimeByDesk[curIdx] = nil
 			returnShieldUntilByDesk[curIdx] = nil
+			hallwayLaunchTimeByDesk[idx] = nil
+			returnShieldUntilByDesk[idx] = nil
 			setDeskOccupant(oldSlot, 0, "", false)
 			oldSlot.currentAction = "act_innocent"
 			destroyDeskPropVisual(curIdx)
+			applyDeskSkinVisual(curIdx, "classic_wood")
 
 			setDeskOccupant(newSlot, player.UserId, player.DisplayName, false)
 			newSlot.currentAction = prevAct
@@ -7760,6 +8509,7 @@ function RoundAndEvidenceService.relocateVipToBackRow(player: Player)
 			newSlot.roundFrames = prevFrames
 			newSlot.roundChalkSaves = prevSaves
 			updateDeskPropVisual(idx)
+			applyDeskSkinVisual(idx, DataProfileService.getProfile(player).EquippedDeskSkin)
 			positionPlayerCharacterForRole(player, idx, false)
 			rebalanceBots()
 			notifyPlayer(player, string.format("👑 Đã chuyển bạn lên Bàn VIP Cuối Lớp (Bàn %02d)!", idx))
@@ -7790,7 +8540,7 @@ function RoundAndEvidenceService.setPlayerPrankAction(player: Player, actionId: 
 	updateDeskPropVisual(dIdx)
 
 	if actionId == "act_innocent" and activeEvidence and activeEvidence.deskIndex == dIdx then
-		notifyPlayer(player, "⚠️ Tang Vật Nóng vẫn còn trên mặt bàn! Bấm HẤT ĐỔ TỘI BÀN BÊN [F] ngay!")
+		notifyPlayer(player, "⚠️ Tang Vật Nóng vẫn còn trên mặt bàn! Bấm HẤT ĐỔ TỘI BÀN BÊN ngay!")
 	end
 end
 
@@ -7828,6 +8578,9 @@ function RoundAndEvidenceService.canSpawnOpponentHotpotBomb(buyer: Player): bool
 end
 
 function RoundAndEvidenceService.spawnRandomOpponentHotpotBomb(buyer: Player): boolean
+	if intermissionLeft > 0 or TeacherController.getPhase() == "SCANNING_CLASS" then
+		return false
+	end
 	local candidates: { number } = {}
 	local now = os.clock()
 	for _, slot in ipairs(desks) do
@@ -7921,13 +8674,16 @@ local function executeEvidencePassFromDesk(
 	if not victimSlot.isBot then
 		local victimPlayer = Players:GetPlayerByUserId(victimSlot.occupantUserId)
 		if victimPlayer then
-			notifyPlayer(victimPlayer, "😱 " .. passerName .. " vừa ném Tang Vật Nóng sang bàn bạn! HẤT ĐI [F] NGAY!")
+			notifyPlayer(victimPlayer, "😱 " .. passerName .. " vừa ném Tang Vật Nóng sang bàn bạn! HẤT ĐỔ TỘI NGAY!")
 		end
 	end
 	return true, victimSlot.occupantName
 end
 
 function RoundAndEvidenceService.tryPassHotEvidence(player: Player, preferredTargetDesk: number): (boolean, string)
+	if intermissionLeft > 0 then
+		return false, "🔔 Đang giờ ra chơi chuyển tiết!"
+	end
 	local now = os.clock()
 	local myDeskIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
 	if myDeskIdx == 0 or desks[myDeskIdx].inHallwayUntil > now then
@@ -7958,14 +8714,16 @@ function RoundAndEvidenceService.tryPassHotEvidence(player: Player, preferredTar
 		if isClutchWindow and not clutchRewardedInCycle[player.UserId] then
 			clutchRewardedInCycle[player.UserId] = true
 			local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
-			DataProfileService.addCoins(player, GameConfig.CLUTCH_PASS_BONUS_COINS, has2x)
+			local clutchMult = if activeEventId == "double_coins" then 2 else 1
+			local clutchCoins = GameConfig.CLUTCH_PASS_BONUS_COINS * clutchMult
+			DataProfileService.addCoins(player, clutchCoins, has2x)
 			desks[myDeskIdx].roundScore += 20
 			notifyPlayer(
 				player,
 				"⚡ CLUTCH PASS PHÚT CHÓT! Hất sang bàn "
 					.. targetOrReason
 					.. " (+"
-					.. tostring(GameConfig.CLUTCH_PASS_BONUS_COINS)
+					.. tostring(clutchCoins)
 					.. " Xu)!"
 			)
 		else
@@ -8029,7 +8787,10 @@ local function punishSlotToHallway(slot: DeskOccupantState, reasonLabel: string,
 		local framer = Players:GetPlayerByUserId(framerUserId)
 		if framer then
 			local has2x = MonetizationService.hasGamepass(framer, "royal_snack_pack")
-			DataProfileService.addCoins(framer, GameConfig.FRAME_SUCCESS_BONUS_COINS, has2x)
+			local eventExtra = if activeEventId == "spicy_hotpot_rush" then 15 else 0
+			local eventMult = if activeEventId == "double_coins" then 2 else 1
+			local frameCoins = (GameConfig.FRAME_SUCCESS_BONUS_COINS + eventExtra) * eventMult
+			DataProfileService.addCoins(framer, frameCoins, has2x)
 			local fProf = DataProfileService.getProfile(framer)
 			fProf.FriendsFramed += 1
 			DataProfileService.syncLeaderstats(framer)
@@ -8038,16 +8799,22 @@ local function punishSlotToHallway(slot: DeskOccupantState, reasonLabel: string,
 			if fDesk > 0 then
 				desks[fDesk].roundFrames += 1
 				desks[fDesk].roundScore += 45
-				spawnWorldCallout(desks[fDesk].position + Vector3.new(0, 5.4, 0), "😈 ĐỔ TỘI +30 XU!", Color3.fromRGB(253, 224, 71))
+				spawnWorldCallout(
+					desks[fDesk].position + Vector3.new(0, 5.4, 0),
+					string.format("😈 ĐỔ TỘI +%d XU!", frameCoins),
+					Color3.fromRGB(253, 224, 71)
+				)
 			end
-			notifyPlayer(framer, "😈 ĐỔ TỘI ĐỈNH CAO! " .. slot.occupantName .. " bay qua cửa sổ thay bạn (+30 Xu)!")
+			notifyPlayer(framer, string.format("😈 ĐỔ TỘI ĐỈNH CAO! %s bay qua cửa sổ thay bạn (+%d Xu)!", slot.occupantName, frameCoins))
 		end
 	end
 
 	local teacher = TeacherController.getCurrentTeacher()
 	if teacher and teacherBonusCoins > 0 then
 		local has2x = MonetizationService.hasGamepass(teacher, "royal_snack_pack")
-		DataProfileService.addCoins(teacher, teacherBonusCoins, has2x)
+		local eventMult = if activeEventId == "double_coins" then 2 else 1
+		local finalTeacherBonus = teacherBonusCoins * eventMult
+		DataProfileService.addCoins(teacher, finalTeacherBonus, has2x)
 		local tProf = DataProfileService.getProfile(teacher)
 		tProf.TeacherCatches += 1
 		local tCatches = (teacherRoundCatchesByUser[teacher.UserId] or 0) + 1
@@ -8055,7 +8822,7 @@ local function punishSlotToHallway(slot: DeskOccupantState, reasonLabel: string,
 		if tCatches >= 2 then
 			tryCompleteMission(teacher, "teacher_catch_2")
 		end
-		notifyPlayer(teacher, "👨‍🏫 Bắt trúng " .. slot.occupantName .. "! (+" .. tostring(teacherBonusCoins) .. " Xu Giám Thị)")
+		notifyPlayer(teacher, "👨‍🏫 Bắt trúng " .. slot.occupantName .. "! (+" .. tostring(finalTeacherBonus) .. " Xu Giám Thị)")
 	end
 end
 
@@ -8063,13 +8830,14 @@ function RoundAndEvidenceService.scanAndCatchViolators()
 	local now = os.clock()
 	for _, slot in ipairs(desks) do
 		if slot.occupantUserId ~= 0 and slot.inHallwayUntil <= now then
-			local hasEvidenceHere = (activeEvidence ~= nil and activeEvidence.deskIndex == slot.deskIndex)
+			local ev = activeEvidence
+			local hasEvidenceHere = (ev ~= nil and ev.deskIndex == slot.deskIndex)
 			local actDef = GameConfig.PRANK_ACTIONS[slot.currentAction]
 			local caughtDoingPrank = (actDef ~= nil and not actDef.isSafeWhenScanned)
 
-			if hasEvidenceHere and activeEvidence then
-				local evName = GameConfig.EVIDENCE_NAMES[activeEvidence.evidenceId] or "Tang vật"
-				local framerId = activeEvidence.lastPasserUserId
+			if hasEvidenceHere and ev then
+				local evName = GameConfig.EVIDENCE_NAMES[ev.evidenceId] or "Tang vật"
+				local framerId = ev.lastPasserUserId
 				activeEvidence = nil
 				updateEvidenceVisual()
 				punishSlotToHallway(slot, evName, framerId, 18)
@@ -8165,6 +8933,10 @@ local function checkHallwayActionCooldown(userId: number, actionId: string, cool
 end
 
 function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: string)
+	if intermissionLeft > 0 then
+		notifyPlayer(player, "🔔 Đang giờ ra chơi chuyển tiết!")
+		return
+	end
 	local now = os.clock()
 	local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
 	if dIdx == 0 or desks[dIdx].inHallwayUntil <= now then
@@ -8175,6 +8947,7 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 	local slot = desks[dIdx]
 	local prof = DataProfileService.getProfile(player)
 	local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
+	local cdScale = if activeEventId == "chalk_frenzy" then 0.5 else 1.0
 
 	local char = player.Character
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
@@ -8183,7 +8956,7 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 	local podiumTarget = GameConfig.PODIUM_POSITION + Vector3.new(0, 3.0, 0)
 
 	if actionId == "toss_chalk" then
-		local okCd, remain = checkHallwayActionCooldown(player.UserId, "toss_chalk", GameConfig.CHALK_ACTION_COOLDOWN_SEC)
+		local okCd, remain = checkHallwayActionCooldown(player.UserId, "toss_chalk", GameConfig.CHALK_ACTION_COOLDOWN_SEC * cdScale)
 		if not okCd then
 			notifyPlayer(player, string.format("⏳ Đang nhặt viên phấn mới (%.1fs)!", remain))
 			return
@@ -8196,7 +8969,10 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 
 		local savedClass = TeacherController.applyChalkDistract()
 		local upgraded = prof.OwnedUpgrades["sniper_chalk"] == true
-		local reward = if upgraded then GameConfig.CHALK_UPGRADED_REWARD_COINS else GameConfig.CHALK_BASE_REWARD_COINS
+		local baseReward = if upgraded then GameConfig.CHALK_UPGRADED_REWARD_COINS else GameConfig.CHALK_BASE_REWARD_COINS
+		local frenzyBonus = if activeEventId == "chalk_frenzy" then 10 else 0
+		local eventMult = if activeEventId == "double_coins" then 2 else 1
+		local reward = (baseReward + frenzyBonus) * eventMult
 		local shaveSec = if upgraded then 4.5 else 3.0
 
 		DataProfileService.addCoins(player, reward, has2x)
@@ -8204,6 +8980,10 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 		slot.inHallwayUntil = math.max(now + 0.3, slot.inHallwayUntil - shaveSec)
 
 		if savedClass then
+			table.clear(clutchRewardedInCycle)
+			if activeEvidence then
+				activeEvidence.passChainCount = 0
+			end
 			prof.HallwaySaves += 1
 			slot.roundChalkSaves += 1
 			slot.roundScore += 35
@@ -8219,7 +8999,7 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 			notifyPlayer(player, "🍌 Trên bục giảng đã có sẵn bẫy vỏ chuối rồi!")
 			return
 		end
-		local okCd, remain = checkHallwayActionCooldown(player.UserId, "throw_banana", GameConfig.BANANA_ACTION_COOLDOWN_SEC)
+		local okCd, remain = checkHallwayActionCooldown(player.UserId, "throw_banana", GameConfig.BANANA_ACTION_COOLDOWN_SEC * cdScale)
 		if not okCd then
 			notifyPlayer(player, string.format("⏳ Chờ %.1fs mới bóc xong vỏ chuối mới!", remain))
 			return
@@ -8227,11 +9007,13 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 		if TeacherController.armBananaTrap() then
 			spawnArcBeamEffect(windowOrigin, GameConfig.PODIUM_POSITION, Color3.fromRGB(250, 204, 21))
 			RagdollService.playDetachedWorldSound(GameConfig.PODIUM_POSITION, "rbxassetid://12222216", 0.55, 1.1)
-			DataProfileService.addCoins(player, 12, has2x)
-			notifyPlayer(player, "🍌 Đã quăng vỏ chuối lên bục giảng! Lượt quay đầu tới Giám Thị sẽ trượt ngã!")
+			local eventMult = if activeEventId == "double_coins" then 2 else 1
+			local bananaCoins = 12 * eventMult
+			DataProfileService.addCoins(player, bananaCoins, has2x)
+			notifyPlayer(player, string.format("🍌 Đã quăng vỏ chuối lên bục giảng (+%d Xu)! Lượt quay đầu tới Giám Thị sẽ trượt ngã!", bananaCoins))
 		end
 	elseif actionId == "beg_pardon" then
-		local okCd, remain = checkHallwayActionCooldown(player.UserId, "beg_pardon", GameConfig.BEG_ACTION_COOLDOWN_SEC)
+		local okCd, remain = checkHallwayActionCooldown(player.UserId, "beg_pardon", GameConfig.BEG_ACTION_COOLDOWN_SEC * cdScale)
 		if not okCd then
 			notifyPlayer(player, string.format("🙏 Đừng năn nỉ dồn dập quá, chờ %.1fs!", remain))
 			return
@@ -8260,20 +9042,94 @@ function RoundAndEvidenceService.grantHallwayPardon(player: Player)
 	positionPlayerCharacterForRole(player, dIdx, false)
 end
 
-function RoundAndEvidenceService.handleBuyF2PUpgrade(player: Player, upgradeId: string)
+function RoundAndEvidenceService.handleBuyF2PUpgrade(player: Player, commandId: string)
 	local prof = DataProfileService.getProfile(player)
-	if prof.OwnedUpgrades[upgradeId] == true then
+
+	-- 1. Lưu cài đặt máy yếu & âm thanh bền vững (`pref:<key>:<0|1>`)
+	if string.sub(commandId, 1, 5) == "pref:" then
+		local rest = string.sub(commandId, 6)
+		local colonPos = string.find(rest, ":", 1, true)
+		if colonPos then
+			local prefKey = string.sub(rest, 1, colonPos - 1)
+			local prefVal = string.sub(rest, colonPos + 1)
+			DataProfileService.setClientPref(player, prefKey, prefVal == "1")
+		end
+		return
+	end
+
+	-- 1b. Biểu cảm / Quick-Chat 1 chạm (`emote:<id>`) hiện bóng nổi 3D trên đầu (cooldown 2.0s chống spam)
+	if string.sub(commandId, 1, 6) == "emote:" then
+		local emoteId = string.sub(commandId, 7)
+		local now = os.clock()
+		local prevEmote = lastEmoteClockByUser[player.UserId] or 0
+		if (now - prevEmote) < GameConfig.EMOTE_COOLDOWN_SEC then
+			return
+		end
+		local emDef: GameTypes.ClassroomEmoteDef? = nil
+		for _, item in ipairs(GameConfig.CLASSROOM_EMOTES) do
+			if item.id == emoteId then
+				emDef = item
+				break
+			end
+		end
+		if not emDef then
+			return
+		end
+		lastEmoteClockByUser[player.UserId] = now
+		local char = player.Character
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		local origin: Vector3
+		if root and root:IsA("BasePart") then
+			origin = root.Position + Vector3.new(0, 3.4, 0)
+		else
+			local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
+			origin = if dIdx > 0
+				then (desks[dIdx].position + Vector3.new(0, 4.8, 0))
+				else (GameConfig.PODIUM_POSITION + Vector3.new(0, 5.2, 0))
+		end
+		spawnWorldCallout(origin, player.DisplayName .. ": " .. emDef.calloutText, emDef.color)
+		RagdollService.playDetachedWorldSound(origin, "rbxassetid://12222084", 0.35, 1.45)
+		return
+	end
+
+	-- 2. Mua hoặc trang bị Skin Bàn Học 3D (`skin:<skinId>`)
+	if string.sub(commandId, 1, 5) == "skin:" then
+		local skinId = string.sub(commandId, 6)
+		local skinDef = findDeskSkinDef(skinId)
+		if skinDef.id ~= skinId then
+			return
+		end
+		if prof.OwnedDeskSkins[skinId] ~= true then
+			if not DataProfileService.spendCoins(player, skinDef.costCoins) then
+				notifyPlayer(player, "🪙 Chưa đủ Xu mở khóa skin (" .. tostring(prof.PrankCoins) .. "/" .. tostring(skinDef.costCoins) .. " Xu)!")
+				return
+			end
+			prof.OwnedDeskSkins[skinId] = true
+			notifyPlayer(player, "✨ Đã mở khóa & trang bị " .. skinDef.name .. "!")
+		else
+			notifyPlayer(player, "🪑 Đã trang bị " .. skinDef.name .. "!")
+		end
+		DataProfileService.setEquippedDeskSkin(player, skinId)
+		local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
+		if dIdx > 0 then
+			applyDeskSkinVisual(dIdx, skinId)
+		end
+		return
+	end
+
+	-- 3. Mua 4 nâng cấp gameplay F2P
+	if prof.OwnedUpgrades[commandId] == true then
 		notifyPlayer(player, "✅ Bạn đã nâng cấp món này rồi!")
 		return
 	end
 
 	for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
-		if upg.id == upgradeId then
+		if upg.id == commandId then
 			if not DataProfileService.spendCoins(player, upg.costCoins) then
 				notifyPlayer(player, "🪙 Chưa đủ Xu Quậy Phá (" .. tostring(prof.PrankCoins) .. "/" .. tostring(upg.costCoins) .. " Xu)!")
 				return
 			end
-			prof.OwnedUpgrades[upgradeId] = true
+			prof.OwnedUpgrades[commandId] = true
 			notifyPlayer(player, "🎉 Đã sắm thành công " .. upg.name .. "!")
 			return
 		end
@@ -8374,10 +9230,11 @@ local function stepBotAiTick()
 					slot.currentAction = "act_innocent"
 					updateDeskPropVisual(slot.deskIndex)
 				end
+				local ev = activeEvidence
 				if
-					activeEvidence
-					and activeEvidence.deskIndex == slot.deskIndex
-					and (now - activeEvidence.lastPassTime) >= 0.32
+					ev
+					and ev.deskIndex == slot.deskIndex
+					and (now - ev.lastPassTime) >= 0.32
 					and math.random() < 0.35
 				then
 					executeEvidencePassFromDesk(
@@ -8463,7 +9320,8 @@ local function stepPrankRewardsTick()
 					if p then
 						local has2x = MonetizationService.hasGamepass(p, "royal_snack_pack")
 						local vipMult = if MonetizationService.hasGamepass(p, "vip_backrow") then 1.2 else 1.0
-						DataProfileService.addCoins(p, math.ceil(actDef.coinsPerTick * vipMult * comboMult), has2x)
+						local eventCoinMult = if activeEventId == "double_coins" then 2.0 else 1.0
+						DataProfileService.addCoins(p, math.ceil(actDef.coinsPerTick * vipMult * comboMult * eventCoinMult), has2x)
 						local prof = DataProfileService.getProfile(p)
 						prof.TotalScore += scaledScore
 						if slot.roundScore >= 180 then
@@ -8472,12 +9330,15 @@ local function stepPrankRewardsTick()
 					end
 				end
 
-				if activeEvidence == nil and math.random() < actDef.hotEvidenceChance then
+				local evChance = if activeEventId == "spicy_hotpot_rush"
+					then math.min(0.85, actDef.hotEvidenceChance * 2.0)
+					else actDef.hotEvidenceChance
+				if activeEvidence == nil and math.random() < evChance then
 					RoundAndEvidenceService.spawnHotEvidenceOnDesk(slot.deskIndex, slot.occupantUserId)
 					if not slot.isBot then
 						local p = Players:GetPlayerByUserId(slot.occupantUserId)
 						if p then
-							notifyPlayer(p, "🍲 Tang Vật Nóng xuất hiện trên bàn! Nhớ HẤT ĐỔ TỘI BÀN BÊN [F] trước khi thầy quay lại!")
+							notifyPlayer(p, "🍲 Tang Vật Nóng xuất hiện trên bàn! Nhớ HẤT ĐỔ TỘI BÀN BÊN trước khi thầy quay lại!")
 						end
 					end
 				end
@@ -8527,6 +9388,17 @@ local function finishRoundAndRotateTeacher()
 
 	table.clear(streakTicksByUser)
 	table.clear(clutchRewardedInCycle)
+	table.clear(teacherRoundCatchesByUser)
+	table.clear(returnShieldUntilByDesk)
+	table.clear(hallwayLaunchTimeByDesk)
+	table.clear(hallwayCooldownByUserKey)
+	eventTriggeredThisRound = false
+	activeEventId = "none"
+	activeEventName = ""
+	activeEventLeft = 0.0
+	lastClockRoundedSec = -1
+	TeacherController.setActiveEventVisual("none", "")
+	TeacherController.updateWallClockHand(0)
 	activeEvidence = nil
 	updateEvidenceVisual()
 	RagdollService.playDetachedWorldSound(GameConfig.BLACKBOARD_POSITION, "rbxassetid://12221967", 0.75, 0.92)
@@ -8540,7 +9412,7 @@ local function finishRoundAndRotateTeacher()
 		topChalkName = topChalkName,
 		topChalk = topChalk,
 	}
-	roundSummaryUntil = os.clock() + 6.0
+	roundSummaryUntil = os.clock() + GameConfig.INTERMISSION_DURATION_SEC
 	roundNumber += 1
 
 	broadcastToast(
@@ -8571,6 +9443,7 @@ local function finishRoundAndRotateTeacher()
 			setDeskOccupant(desks[oldDesk], 0, "", false)
 			desks[oldDesk].currentAction = "act_innocent"
 			destroyDeskPropVisual(oldDesk)
+			applyDeskSkinVisual(oldDesk, "classic_wood")
 		end
 		positionPlayerCharacterForRole(newTeacher, 0, true)
 		broadcastToast("👨‍🏫 HIỆP MỚI: " .. newTeacher.DisplayName .. " lên bục giảng làm GIÁM THỊ!")
@@ -8631,7 +9504,15 @@ local function broadcastClientStates()
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local prof = DataProfileService.getProfile(player)
+		local claimedDaily, streakDay, dailyBonus = DataProfileService.tryClaimDailyLogin(player)
+		if claimedDaily and dailyBonus > 0 then
+			notifyPlayer(player, string.format("📅 ĐIỂM DANH NGÀY %d! Nhận nóng +%d Xu Quậy Phá!", streakDay, dailyBonus))
+		end
+
 		local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
+		if dIdx > 0 and appliedDeskSkinByDesk[dIdx] ~= prof.EquippedDeskSkin then
+			applyDeskSkinVisual(dIdx, prof.EquippedDeskSkin)
+		end
 		local role: PlayerRole = "StudentInClass"
 		local myAct: PrankActionId = "act_innocent"
 		local myScore = 0
@@ -8698,10 +9579,15 @@ local function broadcastClientStates()
 		local payload: ClientStatePayload = {
 			roundTimeLeft = math.max(0, math.ceil(roundTimeLeft)),
 			intermissionLeft = math.max(0, math.ceil(intermissionLeft)),
+			activeEventId = activeEventId,
+			activeEventName = activeEventName,
+			activeEventLeft = math.max(0, math.ceil(activeEventLeft)),
+			isNewPlayer = (prof.TotalScore < 180 and prof.FriendsFramed == 0),
 			teacherPhase = phase,
 			teacherName = teacherName,
 			isAiTeacher = (curTeacher == nil),
 			nextTeacherName = nextName,
+			hasTeacherTicket = TeacherController.hasPriorityTicket(player.UserId),
 			myRole = role,
 			myDeskIndex = dIdx,
 			myAction = myAct,
@@ -8715,6 +9601,10 @@ local function broadcastClientStates()
 			passableDeskIndices = passableTargets,
 			ownedUpgrades = prof.OwnedUpgrades,
 			ownedGamepasses = MonetizationService.getOwnedGamepassesMap(player),
+			ownedDeskSkins = prof.OwnedDeskSkins,
+			equippedDeskSkin = prof.EquippedDeskSkin,
+			savedPrefs = prof.ClientPrefs,
+			dailyStreak = prof.DailyStreak,
 			earlyWarningActive = earlyWarn,
 			teacherCountdownSec = countdownSec,
 			canTeacherTurn = canTeacherTurn,
@@ -8733,6 +9623,7 @@ end
 function RoundAndEvidenceService.handlePlayerRemoving(player: Player)
 	local uid = player.UserId
 	lastPassClockByUser[uid] = nil
+	lastEmoteClockByUser[uid] = nil
 	streakTicksByUser[uid] = nil
 	clutchRewardedInCycle[uid] = nil
 	missionByUser[uid] = nil
@@ -8761,6 +9652,7 @@ function RoundAndEvidenceService.handlePlayerRemoving(player: Player)
 		slot.roundFrames = 0
 		slot.roundChalkSaves = 0
 		destroyDeskPropVisual(dIdx)
+		applyDeskSkinVisual(dIdx, "classic_wood")
 	end
 	rebalanceBots()
 end
@@ -8778,7 +9670,7 @@ function RoundAndEvidenceService.init(mapFolder: Folder, remotes: RemotesBundle)
 			occupantUserId = 0,
 			occupantName = "",
 			isBot = false,
-			currentAction = "act_innocent",
+			currentAction = "act_innocent" :: PrankActionId,
 			inHallwayUntil = 0,
 			roundScore = 0,
 			roundFrames = 0,
@@ -8801,7 +9693,7 @@ function RoundAndEvidenceService.init(mapFolder: Folder, remotes: RemotesBundle)
 						return
 					end
 					local char = occ.Parent
-					local plr = if char then Players:GetPlayerFromCharacter(char) else nil
+					local plr = if char and char:IsA("Model") then Players:GetPlayerFromCharacter(char) else nil
 					if not plr then
 						return
 					end
@@ -8852,8 +9744,34 @@ function RoundAndEvidenceService.step(dt: number)
 	end
 
 	roundTimeLeft -= safeDt
+	local clockSec = math.max(0, math.ceil(roundTimeLeft))
+	if clockSec ~= lastClockRoundedSec then
+		lastClockRoundedSec = clockSec
+		TeacherController.updateWallClockHand(1 - (roundTimeLeft / GameConfig.ROUND_DURATION_SEC))
+	end
 	prankTickAccum += safeDt
 	botTickAccum += safeDt
+
+	-- Kích hoạt 1 Sự Kiện Đột Biến Ngẫu Nhiên Giữa Tiết (15s) tại mốc ~46s còn lại
+	if not eventTriggeredThisRound and roundTimeLeft <= GameConfig.RANDOM_EVENT_TRIGGER_LEFT_SEC and roundTimeLeft > 20 then
+		eventTriggeredThisRound = true
+		local pickedEv = GameConfig.CLASSROOM_EVENTS[math.random(1, #GameConfig.CLASSROOM_EVENTS)]
+		activeEventId = pickedEv.id
+		activeEventName = pickedEv.name
+		activeEventLeft = GameConfig.RANDOM_EVENT_DURATION_SEC
+		TeacherController.setActiveEventVisual(pickedEv.id, pickedEv.name)
+		RagdollService.playDetachedWorldSound(GameConfig.BLACKBOARD_POSITION, "rbxassetid://12221967", 0.72, 1.25)
+		spawnWorldCallout(GameConfig.PODIUM_POSITION + Vector3.new(0, 6.2, 0), pickedEv.name, Color3.fromRGB(253, 224, 71))
+		broadcastToast(pickedEv.banner)
+	elseif activeEventLeft > 0 then
+		activeEventLeft = math.max(0, activeEventLeft - safeDt)
+		if activeEventLeft <= 0 then
+			activeEventId = "none"
+			activeEventName = ""
+			TeacherController.setActiveEventVisual("none", "")
+			broadcastToast("⏱️ Hết sự kiện giữa tiết! Trở lại nhịp lớp học bình thường!")
+		end
+	end
 
 	local prevPhase = TeacherController.getPhase()
 
@@ -8950,6 +9868,16 @@ for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 	VALID_UPGRADE_IDS[upg.id] = true
 end
 
+local VALID_DESK_SKIN_IDS: { [string]: boolean } = {}
+for _, skin in ipairs(GameConfig.DESK_SKINS) do
+	VALID_DESK_SKIN_IDS[skin.id] = true
+end
+
+local VALID_EMOTE_IDS: { [string]: boolean } = {}
+for _, em in ipairs(GameConfig.CLASSROOM_EMOTES) do
+	VALID_EMOTE_IDS[em.id] = true
+end
+
 function SecurityGuard.isFiniteNumber(val: unknown): boolean
 	if type(val) ~= "number" then
 		return false
@@ -8992,7 +9920,7 @@ function SecurityGuard.checkRateLimit(player: Player, channel: string, minCooldo
 		end
 	end
 	for clearIdx = #timestamps, writeIdx, -1 do
-		timestamps[clearIdx] = nil
+		table.remove(timestamps, clearIdx)
 	end
 
 	if #timestamps >= maxPerSec then
@@ -9040,6 +9968,36 @@ function SecurityGuard.isValidUpgradeId(raw: unknown): boolean
 		return false
 	end
 	return VALID_UPGRADE_IDS[raw :: string] == true
+end
+
+-- Xác thực chặt lệnh trên kênh ShopUpgradeEvent: nâng cấp F2P, skin bàn học (`skin:<id>`) hoặc lưu cài đặt (`pref:<key>:<0|1>`)
+function SecurityGuard.isValidShopOrPrefCommand(raw: unknown): boolean
+	if not SecurityGuard.isSafeShortString(raw, MAX_STRING_LEN) then
+		return false
+	end
+	local cmd = raw :: string
+	if VALID_UPGRADE_IDS[cmd] == true then
+		return true
+	end
+	if string.sub(cmd, 1, 5) == "skin:" then
+		local skinId = string.sub(cmd, 6)
+		return VALID_DESK_SKIN_IDS[skinId] == true
+	end
+	if string.sub(cmd, 1, 6) == "emote:" then
+		local emoteId = string.sub(cmd, 7)
+		return VALID_EMOTE_IDS[emoteId] == true
+	end
+	if string.sub(cmd, 1, 5) == "pref:" then
+		local rest = string.sub(cmd, 6)
+		local colonPos = string.find(rest, ":", 1, true)
+		if not colonPos then
+			return false
+		end
+		local prefKey = string.sub(rest, 1, colonPos - 1)
+		local prefVal = string.sub(rest, colonPos + 1)
+		return GameConfig.CLIENT_PREF_KEYS[prefKey] == true and (prefVal == "0" or prefVal == "1")
+	end
+	return false
 end
 
 function SecurityGuard.isValidMonetizationRequest(rawKind: unknown, rawKey: unknown): boolean
@@ -9115,8 +10073,13 @@ local mapFolderRef: Folder? = nil
 local aiRig: Model? = nil
 local alertLamp: Part? = nil
 local warningBillboard: BillboardGui? = nil
+local blackboardHeaderLabel: TextLabel? = nil
 local blackboardStatusLabel: TextLabel? = nil
+local ceilingLightParts: { Part } = {}
+local ceilingPointLights: { PointLight } = {}
+local wallClockMinHand: Part? = nil
 local bananaPropPart: Part? = nil
+local aiAnimAccum: number = 0.0
 
 local function rollAiWriteDuration(): number
 	return GameConfig.AI_WRITE_MIN_SEC + math.random() * (GameConfig.AI_WRITE_MAX_SEC - GameConfig.AI_WRITE_MIN_SEC)
@@ -9206,13 +10169,92 @@ function TeacherController.bindMapObjects(mapFolder: Folder, rig: Model)
 
 	local board = mapFolder:FindFirstChild("Blackboard")
 	local boardGui = if board then board:FindFirstChild("BlackboardDisplayGui") else nil
+	local headerLbl = if boardGui then boardGui:FindFirstChild("HeaderLabel") else nil
+	if headerLbl and headerLbl:IsA("TextLabel") then
+		blackboardHeaderLabel = headerLbl
+	end
 	local statusLbl = if boardGui then boardGui:FindFirstChild("StatusLabel") else nil
 	if statusLbl and statusLbl:IsA("TextLabel") then
 		blackboardStatusLabel = statusLbl
 	end
 
+	table.clear(ceilingLightParts)
+	table.clear(ceilingPointLights)
+	wallClockMinHand = nil
+	local decor = mapFolder:FindFirstChild("ClassroomDecorProps")
+	if decor then
+		for _, child in ipairs(decor:GetChildren()) do
+			if child:IsA("Part") and string.sub(child.Name, 1, 13) == "CeilingLight_" then
+				table.insert(ceilingLightParts, child)
+				local pl = child:FindFirstChild("ClassroomWarmLight")
+				if pl and pl:IsA("PointLight") then
+					table.insert(ceilingPointLights, pl)
+				end
+			end
+		end
+		local minHand = decor:FindFirstChild("WallClockHandMin")
+		if minHand and minHand:IsA("Part") then
+			wallClockMinHand = minHand
+		end
+	end
+
 	phaseTimeLeft = rollAiWriteDuration()
 	TeacherController.syncRigVisuals()
+end
+
+-- Xoay kim phút đồng hồ treo tường 3D theo tiến độ tiết học [0..1]
+function TeacherController.updateWallClockHand(roundProgress: number)
+	if not wallClockMinHand or not wallClockMinHand.Parent then
+		return
+	end
+	local p = math.clamp(roundProgress, 0, 1)
+	local angle = math.pi * 0.5 - p * math.pi * 2
+	wallClockMinHand.CFrame = CFrame.new(15.5, 12.2, -26.6) * CFrame.Angles(0, 0, angle) * CFrame.new(0.42, 0, 0)
+end
+
+-- Hiệu ứng không khí 3D cho Sự Kiện Đột Biến Giữa Tiết (KHÔNG chạm PointLight.Enabled để giữ quyền tắt đèn ở Potato Mode)
+function TeacherController.setActiveEventVisual(eventId: GameTypes.ClassroomEventId, eventName: string)
+	local headerText = "📚 LỚP HỌC NHẤT QUỶ NHÌ MA — NỘI QUY: CẤM ĂN VỤNG!"
+	local headerColor = Color3.fromRGB(248, 250, 252)
+	local fixtureColor = Color3.fromRGB(255, 251, 235)
+	local lightColor = Color3.fromRGB(255, 244, 214)
+	local lightBrightness = 0.65
+
+	if eventId == "double_coins" and #eventName > 0 then
+		headerText = "⚡ SỰ KIỆN 15s: " .. eventName
+		headerColor = Color3.fromRGB(253, 224, 71)
+		fixtureColor = Color3.fromRGB(254, 240, 138)
+		lightColor = Color3.fromRGB(253, 224, 71)
+		lightBrightness = 0.8
+	elseif eventId == "spicy_hotpot_rush" and #eventName > 0 then
+		headerText = "🌶️ SỰ KIỆN 15s: " .. eventName
+		headerColor = Color3.fromRGB(251, 146, 60)
+		fixtureColor = Color3.fromRGB(254, 215, 170)
+		lightColor = Color3.fromRGB(251, 146, 60)
+		lightBrightness = 0.8
+	elseif eventId == "chalk_frenzy" and #eventName > 0 then
+		headerText = "🎯 SỰ KIỆN 15s: " .. eventName
+		headerColor = Color3.fromRGB(125, 211, 252)
+		fixtureColor = Color3.fromRGB(224, 242, 254)
+		lightColor = Color3.fromRGB(125, 211, 252)
+		lightBrightness = 0.8
+	end
+
+	if blackboardHeaderLabel then
+		blackboardHeaderLabel.Text = headerText
+		blackboardHeaderLabel.TextColor3 = headerColor
+	end
+	for _, fixture in ipairs(ceilingLightParts) do
+		if fixture.Parent then
+			fixture.Color = fixtureColor
+		end
+	end
+	for _, pl in ipairs(ceilingPointLights) do
+		if pl.Parent then
+			pl.Color = lightColor
+			pl.Brightness = lightBrightness
+		end
+	end
 end
 
 function TeacherController.getPhase(): TeacherPhase
@@ -9256,17 +10298,21 @@ function TeacherController.enqueuePriorityTicket(userId: number)
 	table.insert(priorityTicketQueue, userId)
 end
 
-function TeacherController.isAlreadyTeacherOrFirstPriority(userId: number): boolean
-	if currentTeacher and currentTeacher.UserId == userId then
-		return true
-	end
-	-- Chặn mua trùng Vé Giám Thị nếu người chơi đã nằm sẵn trong hàng đợi ưu tiên (tránh mất Robux oan)
+function TeacherController.hasPriorityTicket(userId: number): boolean
 	for _, queuedUid in ipairs(priorityTicketQueue) do
 		if queuedUid == userId then
 			return true
 		end
 	end
 	return false
+end
+
+function TeacherController.isAlreadyTeacherOrFirstPriority(userId: number): boolean
+	if currentTeacher and currentTeacher.UserId == userId then
+		return true
+	end
+	-- Chặn mua trùng Vé Giám Thị nếu người chơi đã nằm sẵn trong hàng đợi ưu tiên (tránh mất Robux oan)
+	return TeacherController.hasPriorityTicket(userId)
 end
 
 function TeacherController.peekNextTeacherName(): string
@@ -9279,9 +10325,10 @@ function TeacherController.peekNextTeacherName(): string
 	if #Players:GetPlayers() < 2 then
 		return "Thầy Giám Thị AI"
 	end
+	local teacher = currentTeacher
 	for _, uid in ipairs(fairRotationQueue) do
 		local p = Players:GetPlayerByUserId(uid)
-		if p and (not currentTeacher or p.UserId ~= currentTeacher.UserId) then
+		if p and (not teacher or p.UserId ~= teacher.UserId) then
 			return p.DisplayName
 		end
 	end
@@ -9360,6 +10407,9 @@ function TeacherController.triggerPvPTurnAround(player: Player): (boolean, strin
 	if not currentTeacher or currentTeacher.UserId ~= player.UserId then
 		return false, "Bạn không phải Giám Thị ở hiệp này!"
 	end
+	if currentPhase == "STUNNED_SLIP" then
+		return false, "🍌 Bạn đang bị trượt vỏ chuối choáng! Chờ đứng dậy đã nhé!"
+	end
 	if currentPhase ~= "WRITING_BOARD" then
 		return false, "Đang trong lượt quan sát — Hãy chạm vào bàn có đồ ăn vụng để bắt!"
 	end
@@ -9381,6 +10431,7 @@ function TeacherController.applyChalkDistract(): boolean
 		phaseTimeLeft = math.min(GameConfig.MAX_WRITING_EXTEND_SEC, 4.2 + GameConfig.CHALK_DISTRACT_BONUS_SEC)
 		writeElapsedSec = 0.0
 		warningFlashAccum = 0.0
+		warningFlashRed = false
 		TeacherController.syncRigVisuals()
 		return true
 	end
@@ -9525,6 +10576,25 @@ function TeacherController.step(dt: number, callbacks: TeacherStepCallbacks)
 			TeacherController.syncRigVisuals()
 		end
 	end
+
+	-- Hoạt ảnh sống động 6Hz cho Thầy Giám Thị AI (chỉ chạy khi chưa có Giám Thị PvP)
+	if currentTeacher == nil and aiRig and aiRig.PrimaryPart then
+		aiAnimAccum += safeDt
+		if aiAnimAccum >= 0.16 then
+			aiAnimAccum = 0.0
+			local now = os.clock()
+			if currentPhase == "WRITING_BOARD" then
+				local swayX = math.sin(now * 2.4) * 0.45
+				local bobY = math.abs(math.sin(now * 5.2)) * 0.08
+				aiRig:PivotTo(CFrame.new(swayX, 4.0 + bobY, -22.0))
+			elseif currentPhase == "WARNING_06S" then
+				aiRig:PivotTo(CFrame.new(0, 4.18, -22.0) * CFrame.Angles(0, math.rad(22), 0))
+			elseif currentPhase == "SCANNING_CLASS" then
+				local lookYaw = math.pi + math.sin(now * 2.6) * 0.24
+				aiRig:PivotTo(CFrame.new(0, 4.0, -21.2) * CFrame.Angles(0, lookYaw, 0))
+			end
+		end
+	end
 end
 
 return table.freeze(TeacherController)
@@ -9579,6 +10649,19 @@ ClassroomHudController.init({
 	onReduceMotionChanged = function(enabled: boolean)
 		ClientImpulseHandler.setReduceMotion(enabled)
 	end,
+	onMotionStateChanged = function(
+		role: string,
+		action: string,
+		holdingBomb: boolean,
+		earlyWarn: boolean,
+		teacherPhase: string,
+		intermission: boolean
+	)
+		ClientImpulseHandler.setDeskMotionState(role, action, holdingBomb, earlyWarn, teacherPhase, intermission)
+	end,
+	onAimPodiumRequested = function()
+		ClientImpulseHandler.aimCameraAtPodium(true)
+	end,
 })
 ]]></ProtectedString>
       </Properties>
@@ -9615,6 +10698,8 @@ export type ClientRemotes = {
 	stateSync: RemoteEvent,
 	toastNotify: RemoteEvent,
 	onReduceMotionChanged: ((boolean) -> ())?,
+	onMotionStateChanged: ((string, string, boolean, boolean, string, boolean) -> ())?,
+	onAimPodiumRequested: (() -> ())?,
 }
 
 type PerfSettings = {
@@ -9867,6 +10952,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local sfxEarlyWarn = makeLocalSfx("SfxEarlyWarn", "rbxassetid://12222084", 0.48, 1.45)
 	local sfxBombReceived = makeLocalSfx("SfxBombReceived", "rbxassetid://12222152", 0.52, 1.25)
 	local sfxTapConfirm = makeLocalSfx("SfxTapConfirm", "rbxassetid://12222084", 0.28, 1.85)
+	local sfxMissionDone = makeLocalSfx("SfxMissionDone", "rbxassetid://12221967", 0.36, 1.35)
 
 	local bgmSound = makeLocalSfx("ClassroomBgm", "rbxassetid://1837879082", 0.14, 1.0)
 	bgmSound.Looped = true
@@ -9877,6 +10963,31 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local function playSfxIfEnabled(snd: Sound)
 		if settings.sfxEnabled then
 			SoundService:PlayLocalSound(snd)
+		end
+	end
+
+	local function syncDynamicBgm(st: ClientStatePayload?)
+		if not settings.bgmEnabled then
+			bgmSound.Volume = 0
+			return
+		end
+		if not st then
+			bgmSound.Volume = 0.14
+			bgmSound.PlaybackSpeed = 1.0
+			return
+		end
+		if st.intermissionLeft > 0 then
+			bgmSound.Volume = 0.10
+			bgmSound.PlaybackSpeed = 0.94
+		elseif st.myRole == "StudentInClass" and (st.earlyWarningActive or st.teacherPhase == "SCANNING_CLASS") then
+			bgmSound.Volume = 0.08
+			bgmSound.PlaybackSpeed = 1.05
+		elseif st.activeEventId ~= "none" then
+			bgmSound.Volume = 0.17
+			bgmSound.PlaybackSpeed = 1.08
+		else
+			bgmSound.Volume = 0.14
+			bgmSound.PlaybackSpeed = 1.0
 		end
 	end
 
@@ -9932,13 +11043,23 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			end
 		end
 
-		-- Tắt ngay mọi âm thanh thế giới đang phát nếu người chơi vừa mute SFX
-		if not settings.sfxEnabled then
-			for _, child in ipairs(Workspace:GetChildren()) do
-				if child.Name == "DetachedSoundAnchor" then
-					local snd = child:FindFirstChildOfClass("Sound")
-					if snd then
-						snd.Volume = 0
+		-- Tắt/bật cả hạt bụi phấn ChalkDustAnchor đang tồn tại ngoài ClassroomMap & tắt SFX thế giới khi mute
+		for _, child in ipairs(Workspace:GetChildren()) do
+			if child.Name == "DetachedSoundAnchor" and not settings.sfxEnabled then
+				local snd = child:FindFirstChildOfClass("Sound")
+				if snd then
+					snd.Volume = 0
+				end
+			elseif child.Name == "ChalkDustAnchor" then
+				for _, em in ipairs(child:GetDescendants()) do
+					if em:IsA("ParticleEmitter") then
+						em.Enabled = not settings.disableParticles
+						em.Transparency = if settings.disableParticles
+							then NumberSequence.new(1)
+							else NumberSequence.new({
+								NumberSequenceKeypoint.new(0, 0.15),
+								NumberSequenceKeypoint.new(1, 1.0),
+							})
 					end
 				end
 			end
@@ -9952,13 +11073,18 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			remotes.onReduceMotionChanged(settings.reduceMotion)
 		end
 
-		bgmSound.Volume = if settings.bgmEnabled then 0.14 else 0
-		if settings.bgmEnabled and not bgmSound.IsPlaying then
-			pcall(function()
-				bgmSound:Play()
-			end)
-		elseif not settings.bgmEnabled and bgmSound.IsPlaying then
-			bgmSound:Pause()
+		if settings.bgmEnabled then
+			syncDynamicBgm(latestState)
+			if not bgmSound.IsPlaying then
+				pcall(function()
+					bgmSound:Play()
+				end)
+			end
+		else
+			bgmSound.Volume = 0
+			if bgmSound.IsPlaying then
+				bgmSound:Pause()
+			end
 		end
 	end
 
@@ -9984,6 +11110,10 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 				inst.LocalTransparencyModifier = 1
 				return
 			end
+		end
+		if settings.hideDecorProps and inst:IsA("SurfaceGui") and inst.Name == "HonorBoardGui" then
+			inst.Enabled = false
+			return
 		end
 		if (settings.disableShadows or settings.hideDecorProps) and inst:IsA("PointLight") then
 			if inst.Name == "ClassroomWarmLight" then
@@ -10046,8 +11176,8 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 
 	local roundInfoLabel = Instance.new("TextLabel")
 	roundInfoLabel.Name = "RoundInfoLabel"
-	roundInfoLabel.Size = UDim2.new(1, -292, 1, -4)
-	roundInfoLabel.Position = UDim2.fromOffset(158, 2)
+	roundInfoLabel.Size = UDim2.new(1, -338, 1, -4)
+	roundInfoLabel.Position = UDim2.fromOffset(154, 2)
 	roundInfoLabel.BackgroundTransparency = 1
 	roundInfoLabel.Font = Enum.Font.GothamBold
 	roundInfoLabel.TextSize = 13
@@ -10080,12 +11210,28 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	openSettingsBtn.TextSize = 18
 
+	-- Thanh tiến độ tiết học mảnh gắn ngay đáy TopHudBar
+	local progressTrack = Instance.new("Frame")
+	progressTrack.Name = "RoundProgressTrack"
+	progressTrack.Size = UDim2.new(1, -24, 0, 3)
+	progressTrack.Position = UDim2.new(0, 12, 1, -3)
+	progressTrack.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
+	progressTrack.BorderSizePixel = 0
+	progressTrack.Parent = topBar
+
+	local progressFill = Instance.new("Frame")
+	progressFill.Name = "RoundProgressFill"
+	progressFill.Size = UDim2.fromScale(1, 1)
+	progressFill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+	progressFill.BorderSizePixel = 0
+	progressFill.Parent = progressTrack
+
 	-- Chip đếm FPS thực tế (chỉ hiện khi bật trong Cài Đặt Máy Yếu)
 	local fpsChip = Instance.new("TextLabel")
 	fpsChip.Name = "FpsCounterChip"
 	fpsChip.Size = UDim2.fromOffset(96, 28)
 	fpsChip.AnchorPoint = Vector2.new(0, 1)
-	fpsChip.Position = UDim2.new(0, 10, 1, -18)
+	fpsChip.Position = UDim2.new(0, if UserInputService.TouchEnabled then 154 else 10, 1, -18)
 	fpsChip.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
 	fpsChip.BackgroundTransparency = 0.2
 	fpsChip.Font = Enum.Font.GothamBlack
@@ -10144,12 +11290,85 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	missionChip.Font = Enum.Font.GothamBold
 	missionChip.TextSize = 11
 	missionChip.TextXAlignment = Enum.TextXAlignment.Left
+	missionChip.TextTruncate = Enum.TextTruncate.AtEnd
 	missionChip.Visible = false
 	missionChip.Parent = screenGui
 	styleCornerAndStroke(missionChip, 8, Color3.fromRGB(234, 179, 8))
 	local mPad = Instance.new("UIPadding")
 	mPad.PaddingLeft = UDim.new(0, 8)
+	mPad.PaddingRight = UDim.new(0, 6)
 	mPad.Parent = missionChip
+
+	-- Thẻ Sự Kiện Đột Biến Giữa Tiết (15 giây)
+	local eventChip = Instance.new("TextLabel")
+	eventChip.Name = "ActiveEventChip"
+	eventChip.Size = UDim2.fromOffset(264, 28)
+	eventChip.Position = UDim2.fromOffset(10, 102)
+	eventChip.BackgroundColor3 = Color3.fromRGB(124, 45, 18)
+	eventChip.BackgroundTransparency = 0.1
+	eventChip.TextColor3 = Color3.fromRGB(254, 240, 138)
+	eventChip.Font = Enum.Font.GothamBlack
+	eventChip.TextSize = 11
+	eventChip.TextScaled = true
+	eventChip.TextXAlignment = Enum.TextXAlignment.Left
+	eventChip.Visible = false
+	eventChip.Parent = screenGui
+	styleCornerAndStroke(eventChip, 8, Color3.fromRGB(251, 146, 60))
+	local evSizeCap = Instance.new("UITextSizeConstraint")
+	evSizeCap.MinTextSize = 9
+	evSizeCap.MaxTextSize = 11
+	evSizeCap.Parent = eventChip
+	local evPad = Instance.new("UIPadding")
+	evPad.PaddingLeft = UDim.new(0, 8)
+	evPad.PaddingRight = UDim.new(0, 6)
+	evPad.Parent = eventChip
+
+	-- Thẻ Hướng Dẫn Nhập Môn 3 Bước cho Người Chơi Mới (tự nâng tránh phím ảo Touch & tự tắt khi làm quen/bấm Đã hiểu)
+	local onboardingDismissed = false
+	local onboardingDidPrank = false
+	local onboardingDidHide = false
+
+	local onboardingCard = Instance.new("Frame")
+	onboardingCard.Name = "OnboardingTipCard"
+	onboardingCard.Size = UDim2.fromOffset(278, 76)
+	onboardingCard.AnchorPoint = Vector2.new(0, 1)
+	onboardingCard.Position = UDim2.new(0, 10, 1, if UserInputService.TouchEnabled then -148 else -54)
+	onboardingCard.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+	onboardingCard.BackgroundTransparency = 0.1
+	onboardingCard.Visible = false
+	onboardingCard.Parent = screenGui
+	styleCornerAndStroke(onboardingCard, 12, Color3.fromRGB(56, 189, 248))
+
+	local onboardingScale = Instance.new("UIScale")
+	onboardingScale.Scale = 1.0
+	onboardingScale.Parent = onboardingCard
+
+	local onboardingText = Instance.new("TextLabel")
+	onboardingText.Name = "TipText"
+	onboardingText.Size = UDim2.new(1, -68, 1, -12)
+	onboardingText.Position = UDim2.fromOffset(10, 6)
+	onboardingText.BackgroundTransparency = 1
+	onboardingText.Font = Enum.Font.GothamBold
+	onboardingText.TextSize = 12
+	onboardingText.TextWrapped = true
+	onboardingText.TextXAlignment = Enum.TextXAlignment.Left
+	onboardingText.TextColor3 = Color3.fromRGB(224, 242, 254)
+	onboardingText.Text = "👋 Bước 1/3: Bấm 🍗 Đùi Gà hoặc 🍲 Lẩu góc dưới phải để ăn vụng kiếm Xu!"
+	onboardingText.Parent = onboardingCard
+
+	local onboardingCloseBtn = makeTouchButton(
+		"BtnDismissOnboarding",
+		"Đã\nhiểu",
+		UDim2.fromOffset(52, 56),
+		UDim2.new(1, -58, 0, 10),
+		Color3.fromRGB(30, 64, 175),
+		onboardingCard
+	)
+	onboardingCloseBtn.TextSize = 11
+	onboardingCloseBtn.Activated:Connect(function()
+		onboardingDismissed = true
+		onboardingCard.Visible = false
+	end)
 
 	-- 2. Băng cảnh báo lớn giữa màn hình nháy đỏ-vàng trong cửa sổ 0.60s
 	local warningBanner = Instance.new("TextLabel")
@@ -10244,6 +11463,58 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	clusterScale.Scale = 1.0
 	clusterScale.Parent = actionCluster
 
+	-- Thanh Biểu Cảm / Quick-Chat 1 chạm gọn trên đầu cụm nút (không chạm BtnAimPodium, tổng rộng <= 388px)
+	local emoteBar = Instance.new("Frame")
+	emoteBar.Name = "ClassroomEmoteBar"
+	emoteBar.Size = UDim2.fromOffset(208, MIN_TOUCH_HEIGHT)
+	emoteBar.AnchorPoint = Vector2.new(0, 1)
+	emoteBar.Position = UDim2.new(0, 0, 0, -6)
+	emoteBar.BackgroundTransparency = 1
+	emoteBar.Parent = actionCluster
+
+	local emoteButtons: { TextButton } = {}
+	local emoteCooldownToken = 0
+	local lastEmoteSentClock = -10.0
+
+	for idx, em in ipairs(GameConfig.CLASSROOM_EMOTES) do
+		local eBtn = makeTouchButton(
+			"BtnEmote_" .. em.id,
+			em.buttonLabel,
+			UDim2.fromOffset(66, MIN_TOUCH_HEIGHT),
+			UDim2.fromOffset((idx - 1) * 71, 0),
+			Color3.fromRGB(30, 41, 59),
+			emoteBar
+		)
+		eBtn.TextSize = 11
+		eBtn.Activated:Connect(function()
+			local now = os.clock()
+			if (now - lastEmoteSentClock) < GameConfig.EMOTE_COOLDOWN_SEC then
+				return
+			end
+			lastEmoteSentClock = now
+			emoteCooldownToken += 1
+			local myTok = emoteCooldownToken
+			playSfxIfEnabled(sfxTapConfirm)
+			remotes.shopUpgrade:FireServer("emote:" .. em.id)
+			for _, b in ipairs(emoteButtons) do
+				b.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+				b.TextTransparency = 0.45
+			end
+			task.delay(GameConfig.EMOTE_COOLDOWN_SEC, function()
+				if emoteCooldownToken ~= myTok then
+					return
+				end
+				for _, b in ipairs(emoteButtons) do
+					if b.Parent then
+						b.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+						b.TextTransparency = 0
+					end
+				end
+			end)
+		end)
+		table.insert(emoteButtons, eBtn)
+	end
+
 	local bannerScale = Instance.new("UIScale")
 	bannerScale.Scale = 1.0
 	bannerScale.Parent = warningBanner
@@ -10268,13 +11539,17 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			return
 		end
 		local vw = cam.ViewportSize.X
-		local scale = if vw < 412 then math.clamp(vw / 412, 0.78, 1.0) else 1.0
+		local vh = cam.ViewportSize.Y
+		local widthScale = if vw < 412 then math.clamp(vw / 412, 0.78, 1.0) else 1.0
+		local heightScale = if vh < 500 then math.clamp(vh / 500, 0.68, 1.0) else 1.0
+		local scale = math.min(widthScale, heightScale)
 		clusterScale.Scale = scale
 		bannerScale.Scale = scale
 		toastScale.Scale = scale
 		summaryScale.Scale = scale
 		shopScale.Scale = scale
 		settingsScale.Scale = scale
+		onboardingScale.Scale = scale
 
 		-- Co gọn TopHudBar trên điện thoại hẹp để giữ cả nút Shop, nút Cài Đặt Máy Yếu & RoundInfoLabel rõ nét
 		if vw < 520 then
@@ -10294,7 +11569,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			openShopBtn.Text = "🛒 Đạo Cụ" .. keyTag("B")
 			roundInfoLabel.Position = UDim2.fromOffset(154, 2)
 			roundInfoLabel.Size = UDim2.new(1, -338, 1, -4)
-			top3Frame.Visible = true
+			top3Frame.Visible = not (vw < 940 and warningBanner.Visible)
 		end
 	end
 
@@ -10435,6 +11710,23 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		remotes.monetizeRequest:FireServer("devproduct", "instant_hallway_pardon")
 	end)
 
+	local btnAimPodium = makeTouchButton(
+		"BtnAimPodium",
+		"🎯 Ngắm Bục Giảng" .. keyTag("R"),
+		UDim2.fromOffset(172, MIN_TOUCH_HEIGHT),
+		UDim2.new(1, 0, 0, -6),
+		Color3.fromRGB(14, 116, 144),
+		hallwayGroup
+	)
+	btnAimPodium.AnchorPoint = Vector2.new(1, 1)
+	btnAimPodium.TextSize = 12
+	btnAimPodium.Activated:Connect(function()
+		playSfxIfEnabled(sfxTapConfirm)
+		if remotes.onAimPodiumRequested then
+			remotes.onAimPodiumRequested()
+		end
+	end)
+
 	local hallwayHint = Instance.new("TextLabel")
 	hallwayHint.Size = UDim2.new(1, -16, 0, 38)
 	hallwayHint.Position = UDim2.fromOffset(8, 120)
@@ -10487,6 +11779,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	shopModal.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	shopModal.ScrollBarThickness = 6
 	shopModal.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
+	shopModal.ZIndex = 20
 	shopModal.Visible = false
 	shopModal.Parent = screenGui
 	shopScale.Parent = shopModal
@@ -10514,6 +11807,17 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		shopModal.Visible = false
 	end)
 
+	local dailyStreakBanner = Instance.new("TextLabel")
+	dailyStreakBanner.Name = "DailyStreakBanner"
+	dailyStreakBanner.Size = UDim2.fromOffset(352, 34)
+	dailyStreakBanner.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+	dailyStreakBanner.TextColor3 = Color3.fromRGB(253, 224, 71)
+	dailyStreakBanner.Font = Enum.Font.GothamBlack
+	dailyStreakBanner.TextSize = 12
+	dailyStreakBanner.Text = "📅 Điểm Danh Hàng Ngày: Ngày 1/7 (+40 Xu)"
+	dailyStreakBanner.Parent = shopModal
+	styleCornerAndStroke(dailyStreakBanner, 8, Color3.fromRGB(234, 179, 8))
+
 	local upgradeButtonsById: { [string]: TextButton } = {}
 	for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 		local uBtn = makeTouchButton(
@@ -10529,6 +11833,24 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			remotes.shopUpgrade:FireServer(upg.id)
 		end)
 		upgradeButtonsById[upg.id] = uBtn
+	end
+
+	-- 4 Skin Bàn Học 3D mở khóa bằng Xu Quậy Phá (Retention dài hạn)
+	local deskSkinButtonsById: { [string]: TextButton } = {}
+	for _, skin in ipairs(GameConfig.DESK_SKINS) do
+		local sBtn = makeTouchButton(
+			"Skin_" .. skin.id,
+			string.format("%s — %d Xu\n%s", skin.name, skin.costCoins, skin.description),
+			UDim2.fromOffset(352, 56),
+			UDim2.fromOffset(0, 0),
+			Color3.fromRGB(15, 118, 110),
+			shopModal
+		)
+		sBtn.TextSize = 12
+		sBtn.Activated:Connect(function()
+			remotes.shopUpgrade:FireServer("skin:" .. skin.id)
+		end)
+		deskSkinButtonsById[skin.id] = sBtn
 	end
 
 	local gamepassButtonsByKey: { [string]: TextButton } = {}
@@ -10576,6 +11898,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	settingsModal.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	settingsModal.ScrollBarThickness = 6
 	settingsModal.BackgroundColor3 = Color3.fromRGB(20, 24, 38)
+	settingsModal.ZIndex = 20
 	settingsModal.Visible = false
 	settingsModal.Parent = screenGui
 	settingsScale.Parent = settingsModal
@@ -10606,19 +11929,26 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		settingsModal.Visible = not settingsModal.Visible
 		if settingsModal.Visible then
 			shopModal.Visible = false
+			summaryCard.Visible = false
+			onboardingCard.Visible = false
 		end
 	end)
 	openShopBtn.Activated:Connect(function()
 		shopModal.Visible = not shopModal.Visible
 		if shopModal.Visible then
 			settingsModal.Visible = false
+			summaryCard.Visible = false
+			onboardingCard.Visible = false
 		end
 	end)
 
 	local refreshSettingsButtons: () -> ()
+	local lastLocalPrefChangeClock = -10.0
+	local lastServerPrefsSig = ""
 
 	local function makeSettingToggle(
 		name: string,
+		prefKey: string,
 		getState: () -> boolean,
 		onToggle: () -> (),
 		labelOn: string,
@@ -10641,8 +11971,11 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		end
 		btn.Activated:Connect(function()
 			onToggle()
+			lastLocalPrefChangeClock = os.clock()
 			applyLowEndOptimizations()
 			refreshSettingsButtons()
+			local newVal = if getState() then "1" else "0"
+			remotes.shopUpgrade:FireServer("pref:" .. prefKey .. ":" .. newVal)
 		end)
 		return btn, updateVisual
 	end
@@ -10650,18 +11983,20 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local updaters: { () -> () } = {}
 	local function addToggle(
 		name: string,
+		prefKey: string,
 		getState: () -> boolean,
 		onToggle: () -> (),
 		labelOn: string,
 		labelOff: string,
 		activeColor: Color3
 	)
-		local _btn, upd = makeSettingToggle(name, getState, onToggle, labelOn, labelOff, activeColor)
+		local _btn, upd = makeSettingToggle(name, prefKey, getState, onToggle, labelOn, labelOff, activeColor)
 		table.insert(updaters, upd)
 	end
 
 	addToggle(
 		"BtnPotatoMode",
+		"potatoMode",
 		function()
 			return settings.potatoMode
 		end,
@@ -10680,6 +12015,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnDisableShadows",
+		"disableShadows",
 		function()
 			return settings.disableShadows
 		end,
@@ -10692,6 +12028,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnHideDecor",
+		"hideDecorProps",
 		function()
 			return settings.hideDecorProps
 		end,
@@ -10704,6 +12041,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnDisableParticles",
+		"disableParticles",
 		function()
 			return settings.disableParticles
 		end,
@@ -10716,6 +12054,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnDisableHighlights",
+		"disableHighlights",
 		function()
 			return settings.disableHighlights
 		end,
@@ -10728,6 +12067,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnReduceMotion",
+		"reduceMotion",
 		function()
 			return settings.reduceMotion
 		end,
@@ -10740,6 +12080,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnToggleSfx",
+		"sfxEnabled",
 		function()
 			return settings.sfxEnabled
 		end,
@@ -10752,6 +12093,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnToggleBgm",
+		"bgmEnabled",
 		function()
 			return settings.bgmEnabled
 		end,
@@ -10764,6 +12106,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnShowFps",
+		"showFps",
 		function()
 			return settings.showFps
 		end,
@@ -10812,7 +12155,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 					flashDeskTapConfirm(idxNum, Color3.fromRGB(239, 68, 68))
 					playSfxIfEnabled(sfxTapConfirm)
 					remotes.teacherInspect:FireServer(idxNum)
-				elseif st.myRole == "StudentInClass" and st.evidenceDeskIndex == st.myDeskIndex then
+				elseif st.myRole == "StudentInClass" and st.evidenceDeskIndex == st.myDeskIndex and idxNum ~= st.myDeskIndex then
 					flashDeskTapConfirm(idxNum, Color3.fromRGB(251, 146, 60))
 					playSfxIfEnabled(sfxTapConfirm)
 					remotes.passEvidence:FireServer(idxNum)
@@ -10879,26 +12222,39 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			return
 		end
 		local st = latestState
-		if input.KeyCode == Enum.KeyCode.B then
+		local modalOpen = shopModal.Visible or settingsModal.Visible
+		if input.KeyCode == Enum.KeyCode.Escape then
+			if modalOpen then
+				shopModal.Visible = false
+				settingsModal.Visible = false
+			end
+		elseif input.KeyCode == Enum.KeyCode.B then
 			shopModal.Visible = not shopModal.Visible
 			if shopModal.Visible then
 				settingsModal.Visible = false
+				summaryCard.Visible = false
+				onboardingCard.Visible = false
 			end
 		elseif input.KeyCode == Enum.KeyCode.E then
-			if st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
+			if not modalOpen and st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
 				remotes.prankAction:FireServer("act_innocent")
 			end
 		elseif input.KeyCode == Enum.KeyCode.F then
-			if st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
+			if not modalOpen and st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
 				remotes.passEvidence:FireServer(0)
 			end
 		elseif input.KeyCode == Enum.KeyCode.Q then
-			if st and st.intermissionLeft <= 0 then
+			if not modalOpen and st and st.intermissionLeft <= 0 then
 				if st.myRole == "HallwayPenalty" then
 					remotes.hallwayAction:FireServer("toss_chalk")
 				elseif st.myRole == "TeacherPvP" then
 					remotes.teacherInspect:FireServer(0)
 				end
+			end
+		elseif input.KeyCode == Enum.KeyCode.R then
+			if not modalOpen and st and st.intermissionLeft <= 0 and st.myRole == "HallwayPenalty" and remotes.onAimPodiumRequested then
+				playSfxIfEnabled(sfxTapConfirm)
+				remotes.onAimPodiumRequested()
 			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			raycastDeskAtScreenPos(input.Position.X, input.Position.Y)
@@ -10969,6 +12325,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local prevCoins: number? = nil
 	local prevEarlyWarning = false
 	local prevHoldingBomb = false
+	local prevMissionDone = false
 	local coinAnimToken = 0
 	local activeCoinBounceTween: Tween? = nil
 	local activeCoinDeltaTween: Tween? = nil
@@ -10993,36 +12350,38 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 				activeCoinDeltaTween:Cancel()
 			end
 
-			coinsLabel.TextSize = 20
-			activeCoinBounceTween = TweenService:Create(
-				coinsLabel,
-				TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-				{ TextSize = 16 }
-			)
-			if activeCoinBounceTween then
-				activeCoinBounceTween:Play()
-			end
+			if not settings.reduceMotion then
+				coinsLabel.TextSize = 20
+				activeCoinBounceTween = TweenService:Create(
+					coinsLabel,
+					TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+					{ TextSize = 16 }
+				)
+				if activeCoinBounceTween then
+					activeCoinBounceTween:Play()
+				end
 
-			coinDeltaLabel.Text = "+" .. tostring(delta) .. " Xu"
-			coinDeltaLabel.Position = UDim2.fromOffset(22, 42)
-			coinDeltaLabel.TextTransparency = 0
-			coinDeltaLabel.Visible = true
-			activeCoinDeltaTween = TweenService:Create(
-				coinDeltaLabel,
-				TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Position = UDim2.fromOffset(22, 22), TextTransparency = 1 }
-			)
-			if activeCoinDeltaTween then
-				activeCoinDeltaTween:Play()
+				coinDeltaLabel.Text = "+" .. tostring(delta) .. " Xu"
+				coinDeltaLabel.Position = UDim2.fromOffset(22, 42)
+				coinDeltaLabel.TextTransparency = 0
+				coinDeltaLabel.Visible = true
+				activeCoinDeltaTween = TweenService:Create(
+					coinDeltaLabel,
+					TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Position = UDim2.fromOffset(22, 22), TextTransparency = 1 }
+				)
+				if activeCoinDeltaTween then
+					activeCoinDeltaTween:Play()
+				end
+
+				task.delay(0.78, function()
+					if coinAnimToken == myAnim and coinDeltaLabel.Parent then
+						coinDeltaLabel.Visible = false
+					end
+				end)
 			end
 
 			playSfxIfEnabled(sfxCoin)
-
-			task.delay(0.78, function()
-				if coinAnimToken == myAnim and coinDeltaLabel.Parent then
-					coinDeltaLabel.Visible = false
-				end
-			end)
 		end
 		prevCoins = st.myCoins
 
@@ -11034,6 +12393,29 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			st.teacherName,
 			st.nextTeacherName
 		)
+
+		-- Cập nhật thanh tiến độ tiết học mảnh dưới đáy TopHudBar
+		if st.intermissionLeft > 0 then
+			local interFrac = math.clamp(st.intermissionLeft / GameConfig.INTERMISSION_DURATION_SEC, 0, 1)
+			progressFill.Size = UDim2.fromScale(interFrac, 1)
+			progressFill.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
+		else
+			local roundFrac = math.clamp(st.roundTimeLeft / GameConfig.ROUND_DURATION_SEC, 0, 1)
+			progressFill.Size = UDim2.fromScale(roundFrac, 1)
+			if st.roundTimeLeft <= 10 then
+				progressFill.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+			elseif st.roundTimeLeft <= 30 then
+				progressFill.BackgroundColor3 = Color3.fromRGB(251, 146, 60)
+			else
+				progressFill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+			end
+		end
+
+		if st.missionDone and not prevMissionDone then
+			playSfxIfEnabled(sfxMissionDone)
+		end
+		prevMissionDone = st.missionDone
+		syncDynamicBgm(st)
 
 		-- Cập nhật bảng Top 3 Điểm Quậy trực tiếp
 		if type(st.topLeaderboard) == "table" and #st.topLeaderboard > 0 then
@@ -11064,6 +12446,9 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			if st.myRole == "TeacherPvP" then
 				ticketBtn.BackgroundColor3 = Color3.fromRGB(71, 85, 105)
 				ticketBtn.Text = "🛡️ Bạn đang làm Giám Thị hiệp này rồi!"
+			elseif st.hasTeacherTicket then
+				ticketBtn.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
+				ticketBtn.Text = "✅ Bạn đã giữ Vé Giám Thị hiệp kế tiếp!"
 			else
 				ticketBtn.BackgroundColor3 = Color3.fromRGB(109, 40, 217)
 				ticketBtn.Text = string.format("%s (%d R$)\n%s", dp.name, dp.priceRobux, dp.description)
@@ -11085,7 +12470,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			or st.earlyWarningActive
 			or st.teacherPhase == "SCANNING_CLASS"
 			or st.teacherPhase == "STUNNED_SLIP"
-		local narrowWithBanner = (vwNow < 880 and bannerActive)
+		local narrowWithBanner = (vwNow < 940 and bannerActive)
 		if type(st.missionText) == "string" and #st.missionText > 0 and not narrowWithBanner then
 			missionChip.Visible = true
 			missionChip.Position = UDim2.fromOffset(10, if mirrorBadge.Visible then 102 else 68)
@@ -11104,12 +12489,58 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		if narrowWithBanner then
 			mirrorBadge.Visible = false
 			top3Frame.Visible = false
-		elseif vwNow >= 520 then
-			top3Frame.Visible = true
+			eventChip.Visible = false
+		else
+			if vwNow >= 520 then
+				top3Frame.Visible = true
+			end
+			if type(st.activeEventName) == "string" and #st.activeEventName > 0 and st.activeEventLeft > 0 then
+				local evY = 68
+				if mirrorBadge.Visible then
+					evY += 34
+				end
+				if missionChip.Visible then
+					evY += 34
+				end
+				eventChip.Position = UDim2.fromOffset(10, evY)
+				eventChip.Text = string.format("%s (%ds)", st.activeEventName, st.activeEventLeft)
+				eventChip.Visible = true
+			else
+				eventChip.Visible = false
+			end
 		end
 
-		-- Hiển thị Bảng Vinh Danh Cuối Tiết Học
-		if st.roundSummary ~= nil then
+		-- Hướng dẫn nhập môn tương tác 3 bước cho người chơi mới (không che nút Mobile/Modal)
+		if st.myAction ~= "act_innocent" then
+			onboardingDidPrank = true
+		elseif onboardingDidPrank and (st.earlyWarningActive or st.teacherPhase == "SCANNING_CLASS") then
+			onboardingDidHide = true
+		end
+
+		local canShowOnboarding = st.isNewPlayer
+			and not onboardingDismissed
+			and st.myRole == "StudentInClass"
+			and st.intermissionLeft <= 0
+			and not shopModal.Visible
+			and not settingsModal.Visible
+			and vwNow >= 700
+		if canShowOnboarding then
+			onboardingCard.Visible = true
+			if st.myDeskIndex > 0 and st.evidenceDeskIndex == st.myDeskIndex then
+				onboardingText.Text = "🔥 Bước 3/3: Dính Tang Vật Nóng! Bấm nút 🔥 HẤT ĐỔ TỘI hoặc chạm bàn bạn bên cạnh!"
+			elseif not onboardingDidPrank then
+				onboardingText.Text = "👋 Bước 1/3: Bấm 🍗 Đùi Gà hoặc 🍲 Lẩu góc dưới phải để lén ăn vụng kiếm Xu!"
+			elseif not onboardingDidHide then
+				onboardingText.Text = "⚠️ Bước 2/3: Canh lúc thấy cảnh báo đỏ-vàng, bấm ngay 📖 NGỒI NGOAN để trốn Thầy!"
+			else
+				onboardingText.Text = "🔥 Bước 3/3: Khi bàn dính Tang Vật Nóng, nhớ bấm 🔥 HẤT ĐỔ TỘI sang bàn bên cạnh!"
+			end
+		else
+			onboardingCard.Visible = false
+		end
+
+		-- Hiển thị Bảng Vinh Danh Cuối Tiết Học (tự ẩn khi đang mở Shop/Cài Đặt tránh đè hộp thoại)
+		if st.roundSummary ~= nil and not shopModal.Visible and not settingsModal.Visible then
 			local sum = st.roundSummary
 			summaryCard.Visible = true
 			summaryTitle.Text = string.format("🏁 TỔNG KẾT TIẾT %d — VINH DANH LỚP QUẬY", sum.roundNumber)
@@ -11130,12 +12561,64 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 				else Color3.fromRGB(51, 65, 85)
 		end
 
+		-- Tự đồng bộ cài đặt máy yếu & âm thanh đã lưu từ DataStore (không đè nếu người chơi vừa bấm trong 1.5s)
+		if type(st.savedPrefs) == "table" then
+			local sp = st.savedPrefs
+			local sig = string.format(
+				"%s%s%s%s%s%s%s%s",
+				if sp.disableShadows == true then "1" else "0",
+				if sp.hideDecorProps == true then "1" else "0",
+				if sp.disableParticles == true then "1" else "0",
+				if sp.disableHighlights == true then "1" else "0",
+				if sp.reduceMotion == true then "1" else "0",
+				if sp.sfxEnabled == false then "0" else "1",
+				if sp.bgmEnabled == false then "0" else "1",
+				if sp.showFps == true then "1" else "0"
+			)
+			if sig ~= lastServerPrefsSig and (os.clock() - lastLocalPrefChangeClock) > 1.5 then
+				lastServerPrefsSig = sig
+				settings.disableShadows = (sp.disableShadows == true)
+				settings.hideDecorProps = (sp.hideDecorProps == true)
+				settings.disableParticles = (sp.disableParticles == true)
+				settings.disableHighlights = (sp.disableHighlights == true)
+				settings.reduceMotion = (sp.reduceMotion == true)
+				settings.sfxEnabled = (sp.sfxEnabled ~= false)
+				settings.bgmEnabled = (sp.bgmEnabled ~= false)
+				settings.showFps = (sp.showFps == true)
+				fpsChip.Visible = settings.showFps
+				applyLowEndOptimizations()
+				refreshSettingsButtons()
+			end
+		end
+
 		for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 			local uBtn = upgradeButtonsById[upg.id]
 			if uBtn then
 				if st.ownedUpgrades[upg.id] == true then
 					uBtn.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
 					uBtn.Text = "✅ ĐÃ SỞ HỮU: " .. upg.name
+				end
+			end
+		end
+
+		if type(st.dailyStreak) == "number" and st.dailyStreak > 0 then
+			local nextBonus = 25 + math.min(7, st.dailyStreak) * 15
+			dailyStreakBanner.Text = string.format("📅 Chuỗi Điểm Danh: Ngày %d/7 (+%d Xu/ngày!)", st.dailyStreak, nextBonus)
+		end
+
+		for _, skin in ipairs(GameConfig.DESK_SKINS) do
+			local sBtn = deskSkinButtonsById[skin.id]
+			if sBtn then
+				local owned = (skin.costCoins == 0) or (type(st.ownedDeskSkins) == "table" and st.ownedDeskSkins[skin.id] == true)
+				if st.equippedDeskSkin == skin.id then
+					sBtn.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
+					sBtn.Text = "👑 ĐANG TRANG BỊ: " .. skin.name
+				elseif owned then
+					sBtn.BackgroundColor3 = Color3.fromRGB(14, 116, 144)
+					sBtn.Text = "🪑 Bấm để trang bị: " .. skin.name
+				else
+					sBtn.BackgroundColor3 = Color3.fromRGB(15, 118, 110)
+					sBtn.Text = string.format("%s — %d Xu\n%s", skin.name, skin.costCoins, skin.description)
 				end
 			end
 		end
@@ -11204,7 +12687,17 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			end
 		end
 
-		local holdingBomb = (st.myDeskIndex > 0 and st.evidenceDeskIndex == st.myDeskIndex and st.myRole == "StudentInClass")
+		local holdingBomb = (st.intermissionLeft <= 0 and st.myDeskIndex > 0 and st.evidenceDeskIndex == st.myDeskIndex and st.myRole == "StudentInClass")
+		if remotes.onMotionStateChanged then
+			remotes.onMotionStateChanged(
+				st.myRole,
+				st.myAction,
+				holdingBomb,
+				st.earlyWarningActive,
+				st.teacherPhase,
+				st.intermissionLeft > 0
+			)
+		end
 		if holdingBomb and not prevHoldingBomb then
 			playSfxIfEnabled(sfxBombReceived)
 		end
@@ -11280,19 +12773,188 @@ return table.freeze(ClassroomHudController)
 -- Nhận xung lực từ Server qua ClientImpulseEvent để hất văng Ragdoll qua cửa sổ tức thì 0ms + Camera Shake & FOV Roblox Moments
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
+
 local ClientImpulseHandler = {}
 
 local ragdollToken = 0
+local cameraAimToken = 0
 local activeFovTween: Tween? = nil
 local reduceMotionEnabled = false
+
+-- Trạng thái chuyển động ngồi bàn theo hành động (R15 & R6, tự tắt ở Reduce Motion / Potato Mode)
+local motionRole: string = "StudentInClass"
+local motionAction: string = "act_innocent"
+local motionHoldingBomb: boolean = false
+local motionEarlyWarn: boolean = false
+local motionTeacherPhase: string = "WRITING_BOARD"
+local motionIntermission: boolean = false
+local motionElapsed: number = 0.0
+local prevMotionRole: string = "StudentInClass"
+local lastImpulseClock: number = -10.0
+
+local cachedChar: Model? = nil
+local cachedHum: Humanoid? = nil
+local cachedIsR15: boolean = true
+local cachedNeck: Motor6D? = nil
+local cachedWaist: Motor6D? = nil
+local cachedRightShoulder: Motor6D? = nil
+local cachedLeftShoulder: Motor6D? = nil
+local lastRigScanClock: number = 0.0
+
+local function clearCachedRig()
+	cachedChar = nil
+	cachedHum = nil
+	cachedNeck = nil
+	cachedWaist = nil
+	cachedRightShoulder = nil
+	cachedLeftShoulder = nil
+end
+
+local function refreshCachedRig(char: Model)
+	clearCachedRig()
+	lastRigScanClock = os.clock()
+	cachedChar = char
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	cachedHum = hum
+	if not hum then
+		return
+	end
+	cachedIsR15 = (hum.RigType == Enum.HumanoidRigType.R15)
+	if cachedIsR15 then
+		local head = char:FindFirstChild("Head")
+		local upperTorso = char:FindFirstChild("UpperTorso")
+		local rightUpper = char:FindFirstChild("RightUpperArm")
+		local leftUpper = char:FindFirstChild("LeftUpperArm")
+		local neck = if head then head:FindFirstChild("Neck") else nil
+		local waist = if upperTorso then upperTorso:FindFirstChild("Waist") else nil
+		local rSh = if rightUpper then rightUpper:FindFirstChild("RightShoulder") else nil
+		local lSh = if leftUpper then leftUpper:FindFirstChild("LeftShoulder") else nil
+		cachedNeck = if neck and neck:IsA("Motor6D") then neck else nil
+		cachedWaist = if waist and waist:IsA("Motor6D") then waist else nil
+		cachedRightShoulder = if rSh and rSh:IsA("Motor6D") then rSh else nil
+		cachedLeftShoulder = if lSh and lSh:IsA("Motor6D") then lSh else nil
+	else
+		local torso = char:FindFirstChild("Torso")
+		if torso then
+			local neck = torso:FindFirstChild("Neck")
+			local rSh = torso:FindFirstChild("Right Shoulder")
+			local lSh = torso:FindFirstChild("Left Shoulder")
+			cachedNeck = if neck and neck:IsA("Motor6D") then neck else nil
+			cachedRightShoulder = if rSh and rSh:IsA("Motor6D") then rSh else nil
+			cachedLeftShoulder = if lSh and lSh:IsA("Motor6D") then lSh else nil
+		end
+	end
+end
+
+function ClientImpulseHandler.cancelRagdollRecovery()
+	ragdollToken += 1
+	cameraAimToken += 1
+	if activeFovTween then
+		activeFovTween:Cancel()
+		activeFovTween = nil
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.FieldOfView = 70
+	end
+	local char = Players.LocalPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if hum and hum.Parent and hum.Health > 0 then
+		hum.CameraOffset = Vector3.zero
+		hum.PlatformStand = false
+	end
+	if root and root:IsA("BasePart") then
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
+function ClientImpulseHandler.setDeskMotionState(
+	role: string,
+	action: string,
+	holdingBomb: boolean,
+	earlyWarn: boolean,
+	teacherPhase: string,
+	intermission: boolean
+)
+	local leftHallway = (prevMotionRole == "HallwayPenalty" and role ~= "HallwayPenalty")
+	local intermissionCancelledFlight = intermission and (os.clock() - lastImpulseClock) < 1.5
+	if leftHallway or intermissionCancelledFlight then
+		ClientImpulseHandler.cancelRagdollRecovery()
+	end
+	prevMotionRole = role
+	motionRole = role
+	motionAction = action
+	motionHoldingBomb = holdingBomb
+	motionEarlyWarn = earlyWarn
+	motionTeacherPhase = teacherPhase
+	motionIntermission = intermission
+end
+
+-- Xoay góc nhìn mượt hướng thẳng qua cửa sổ về phía Bục Giảng (giữ nguyên CameraType.Custom để tự do điều khiển tiếp)
+function ClientImpulseHandler.aimCameraAtPodium(smooth: boolean)
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local focusPos = cam.Focus.Position
+	local podiumTarget = GameConfig.PODIUM_POSITION + Vector3.new(0, 3.0, 0)
+	local offset = podiumTarget - focusPos
+	if offset.Magnitude < 1.0 then
+		return
+	end
+
+	local dir = offset.Unit
+	local curZoom = math.clamp((cam.CFrame.Position - focusPos).Magnitude, 8.0, 18.0)
+	local goalPos = focusPos - dir * curZoom + Vector3.new(0, 2.2, 0)
+	local goalCf = CFrame.lookAt(goalPos, podiumTarget)
+
+	cameraAimToken += 1
+	local myAim = cameraAimToken
+
+	if not smooth or reduceMotionEnabled then
+		cam.CFrame = goalCf
+		return
+	end
+
+	task.spawn(function()
+		local elapsed = 0.0
+		local duration = 0.22
+		while elapsed < duration do
+			if cameraAimToken ~= myAim or reduceMotionEnabled then
+				return
+			end
+			local dt = RunService.RenderStepped:Wait()
+			local curCam = Workspace.CurrentCamera
+			if not curCam then
+				return
+			end
+			elapsed += dt
+			local alpha = math.clamp(elapsed / duration, 0, 1)
+			local eased = 1 - (1 - alpha) * (1 - alpha)
+			local curFocus = curCam.Focus.Position
+			local curDir = (podiumTarget - curFocus)
+			if curDir.Magnitude < 1.0 then
+				return
+			end
+			local zDist = math.clamp((curCam.CFrame.Position - curFocus).Magnitude, 8.0, 18.0)
+			local targetCf = CFrame.lookAt(curFocus - curDir.Unit * zDist + Vector3.new(0, 2.2, 0), podiumTarget)
+			curCam.CFrame = curCam.CFrame:Lerp(targetCf, math.min(1, eased * 0.45 + 0.15))
+		end
+	end)
+end
 
 function ClientImpulseHandler.setReduceMotion(enabled: boolean)
 	reduceMotionEnabled = enabled
 	if enabled then
+		cameraAimToken += 1
 		if activeFovTween then
 			activeFovTween:Cancel()
 			activeFovTween = nil
@@ -11354,15 +13016,96 @@ function ClientImpulseHandler.init(clientImpulseRemote: RemoteEvent)
 	localPlayer.CameraMinZoomDistance = 6
 	localPlayer.CameraMaxZoomDistance = 34
 
-	-- Đảm bảo FOV camera luôn trở về 70 nếu nhân vật hồi sinh giữa lúc Ragdoll đang bay
-	localPlayer.CharacterAdded:Connect(function()
+	-- Đảm bảo FOV camera luôn trở về 70 & làm mới bộ nhớ khớp R15/R6 nếu nhân vật hồi sinh
+	localPlayer.CharacterAdded:Connect(function(newChar: Model)
 		ragdollToken += 1
+		cameraAimToken += 1
+		refreshCachedRig(newChar)
 		local cam = Workspace.CurrentCamera
 		if cam and math.abs(cam.FieldOfView - 70) > 0.5 then
 			if reduceMotionEnabled then
 				cam.FieldOfView = 70
 			else
 				playCameraFovTween(cam, 70, 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			end
+		end
+	end)
+
+	-- Chuyển động nhẹ theo hành động ngồi bàn (ăn vụng, nhún loa meme, run cầm Tang Vật Nóng, cúi ngoan đọc sách)
+	RunService.Stepped:Connect(function(_time: number, dt: number)
+		if reduceMotionEnabled or motionIntermission or motionRole ~= "StudentInClass" then
+			return
+		end
+		local char = localPlayer.Character
+		if not char then
+			return
+		end
+		if char ~= cachedChar or (cachedNeck == nil and cachedRightShoulder == nil and (os.clock() - lastRigScanClock) >= 0.5) then
+			refreshCachedRig(char)
+		end
+		local hum = cachedHum
+		if not hum or not hum.Parent or hum.Health <= 0 or hum.PlatformStand then
+			return
+		end
+		if hum:GetState() == Enum.HumanoidStateType.Physics then
+			return
+		end
+
+		motionElapsed += math.clamp(dt, 0, 0.1)
+		local t = motionElapsed
+
+		if motionHoldingBomb then
+			-- Run vai & ngoái đầu hoảng loạn khi đang dính Tang Vật Nóng
+			local panicYaw = math.sin(t * 24.0) * 0.22
+			local panicTwitch = math.sin(t * 30.0) * 0.14
+			if cachedNeck then
+				cachedNeck.Transform = cachedNeck.Transform * CFrame.Angles(0.06, panicYaw, panicTwitch * 0.35)
+			end
+			if cachedRightShoulder then
+				cachedRightShoulder.Transform = cachedRightShoulder.Transform * (if cachedIsR15 then CFrame.Angles(0.45 + panicTwitch, 0, 0.12) else CFrame.Angles(0, 0, 0.45 + panicTwitch))
+			end
+			if cachedLeftShoulder then
+				cachedLeftShoulder.Transform = cachedLeftShoulder.Transform * (if cachedIsR15 then CFrame.Angles(0.45 - panicTwitch, 0, -0.12) else CFrame.Angles(0, 0, -0.45 + panicTwitch))
+			end
+		elseif motionAction == "crispy_drumstick" or motionAction == "boba_straw" or motionAction == "mini_hotpot" then
+			-- Cúi nhai/hút trộm & đưa tay phải lên xuống nhịp nhàng
+			local munch = 0.5 + 0.5 * math.sin(t * 7.2)
+			if cachedNeck then
+				cachedNeck.Transform = cachedNeck.Transform * CFrame.Angles(-0.14 - munch * 0.12, math.sin(t * 2.1) * 0.08, 0)
+			end
+			if cachedRightShoulder then
+				local armLift = 0.55 + munch * 0.35
+				cachedRightShoulder.Transform = cachedRightShoulder.Transform * (if cachedIsR15 then CFrame.Angles(armLift, 0, -0.18) else CFrame.Angles(0, 0, armLift))
+			end
+		elseif motionAction == "paper_plane" then
+			-- Đưa tay phải căn góc phóng máy bay giấy lên bục giảng
+			local aimWave = math.sin(t * 5.2)
+			if cachedNeck then
+				cachedNeck.Transform = cachedNeck.Transform * CFrame.Angles(0.08, aimWave * 0.10, -0.06)
+			end
+			if cachedRightShoulder then
+				local pitch = 0.72 + aimWave * 0.26
+				cachedRightShoulder.Transform = cachedRightShoulder.Transform * (if cachedIsR15 then CFrame.Angles(pitch, 0, 0.08) else CFrame.Angles(0, 0, pitch))
+			end
+		elseif motionAction == "bluetooth_meme" then
+			-- Lắc đầu & nhún người theo điệu loa Bluetooth Meme
+			local beat = math.sin(t * 9.5)
+			if cachedNeck then
+				cachedNeck.Transform = cachedNeck.Transform * CFrame.Angles(beat * 0.14, 0, beat * 0.16)
+			end
+			if cachedWaist then
+				cachedWaist.Transform = cachedWaist.Transform * CFrame.Angles(0, beat * 0.09, beat * 0.08)
+			end
+			if cachedRightShoulder then
+				cachedRightShoulder.Transform = cachedRightShoulder.Transform * (if cachedIsR15 then CFrame.Angles(0.32 + beat * 0.22, 0, 0.15) else CFrame.Angles(0, 0, 0.32 + beat * 0.22))
+			end
+			if cachedLeftShoulder then
+				cachedLeftShoulder.Transform = cachedLeftShoulder.Transform * (if cachedIsR15 then CFrame.Angles(0.32 - beat * 0.22, 0, -0.15) else CFrame.Angles(0, 0, -0.32 + beat * 0.22))
+			end
+		elseif motionEarlyWarn or motionTeacherPhase == "SCANNING_CLASS" then
+			-- Giả vờ chăm chú cúi đầu đọc sách giáo khoa khi Thầy sắp quay / đang soi lớp
+			if cachedNeck then
+				cachedNeck.Transform = cachedNeck.Transform * CFrame.Angles(-0.22, 0, 0)
 			end
 		end
 	end)
@@ -11389,6 +13132,7 @@ function ClientImpulseHandler.init(clientImpulseRemote: RemoteEvent)
 
 		ragdollToken += 1
 		local myToken = ragdollToken
+		lastImpulseClock = os.clock()
 
 		hum.Sit = false
 		hum.PlatformStand = true
@@ -11432,6 +13176,16 @@ function ClientImpulseHandler.init(clientImpulseRemote: RemoteEvent)
 				hum.CameraOffset = Vector3.zero
 				hum.PlatformStand = false
 				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+		end)
+
+		-- Ngay sau khi đáp đất ngoài hành lang, tự xoay góc nhìn mượt hướng thẳng về Bục Giảng để tiện ném phấn
+		task.delay(1.22, function()
+			if ragdollToken ~= myToken then
+				return
+			end
+			if root and root.Parent and root.Position.X < GameConfig.LEFT_WINDOW_WALL_X then
+				ClientImpulseHandler.aimCameraAtPodium(not reduceMotionEnabled)
 			end
 		end)
 	end)

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install rokit (rojo + selene)
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rokit-dl"
+          curl -fsSL "https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-linux-x86_64.zip" -o "$RUNNER_TEMP/rokit.zip"
+          unzip -q "$RUNNER_TEMP/rokit.zip" -d "$RUNNER_TEMP/rokit-dl"
+          chmod +x "$RUNNER_TEMP/rokit-dl/rokit"
+          "$RUNNER_TEMP/rokit-dl/rokit" self-install
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+
+      - name: Install luau-lsp
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/rbx-tools"
+          curl -fsSL "https://github.com/JohnnyMorganz/luau-lsp/releases/latest/download/luau-lsp-linux-x86_64.zip" -o "$RUNNER_TEMP/luau-lsp.zip"
+          unzip -q "$RUNNER_TEMP/luau-lsp.zip" -d "$RUNNER_TEMP/rbx-tools"
+          curl -fsSL "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau" -o "$RUNNER_TEMP/rbx-tools/globalTypes.d.luau"
+          chmod +x "$RUNNER_TEMP/rbx-tools/luau-lsp"
+          echo "LUAU_LSP_BIN=$RUNNER_TEMP/rbx-tools/luau-lsp" >> "$GITHUB_ENV"
+          echo "LUAU_DEFS=$RUNNER_TEMP/rbx-tools/globalTypes.d.luau" >> "$GITHUB_ENV"
+
+      - name: Run verification & strict type check
+        run: python -X utf8 tools/verify_project.py

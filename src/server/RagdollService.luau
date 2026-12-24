@@ -194,6 +194,8 @@ function RagdollService.launchPlayerOutWindow(
 		if root and root.Parent and hum and hum.Parent and hum.Health > 0 then
 			if root.Position.X > (GameConfig.LEFT_WINDOW_WALL_X - 1.5) or root.Position.Y < -2.0 then
 				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+				hum.PlatformStand = false
 				root.CFrame = CFrame.new(
 					GameConfig.HALLWAY_CENTER_X,
 					3.4,

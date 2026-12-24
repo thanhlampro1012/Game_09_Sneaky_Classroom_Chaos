@@ -57,11 +57,13 @@ local deskIndexByUserId: { [number]: number } = {}
 local botModelsByDesk: { [number]: Model } = {}
 local deskPropModelByDesk: { [number]: Model } = {}
 local deskPropActionByDesk: { [number]: string } = {}
+local appliedDeskSkinByDesk: { [number]: string } = {}
 local activeEvidence: ActiveEvidenceState? = nil
 local evidenceVisualPart: Part? = nil
 local evidenceFlightToken: number = 0
 
 local lastPassClockByUser: { [number]: number } = {}
+local lastEmoteClockByUser: { [number]: number } = {}
 local returnShieldUntilByDesk: { [number]: number } = {}
 local hallwayLaunchTimeByDesk: { [number]: number } = {}
 local hallwayCooldownByUserKey: { [string]: number } = {}
@@ -75,19 +77,28 @@ type RoundMission = {
 	done: boolean,
 }
 
-local MISSION_POOL: { { id: string, label: string, reward: number } } = table.freeze({
-	table.freeze({ id = "frame_one", label = "😈 Đổ tội bạn học 1 lần (+40 Xu)", reward = 40 }),
-	table.freeze({ id = "reach_combo", label = "🔥 Đạt Combo x1.50 (+35 Xu)", reward = 35 }),
-	table.freeze({ id = "chalk_hit", label = "🎯 Ném phấn trúng bảng 1 lần (+35 Xu)", reward = 35 }),
-	table.freeze({ id = "score_180", label = "🍲 Đạt 180 điểm quậy tiết này (+40 Xu)", reward = 40 }),
-})
+local MISSION_POOL: { { id: string, label: string, reward: number } } = {
+	{ id = "frame_one", label = "😈 Đổ tội bạn học 1 lần (+40 Xu)", reward = 40 },
+	{ id = "reach_combo", label = "🔥 Đạt Combo x1.50 (+35 Xu)", reward = 35 },
+	{ id = "chalk_hit", label = "🎯 Ném phấn trúng bảng 1 lần (+35 Xu)", reward = 35 },
+	{ id = "score_180", label = "🍲 Đạt 180 điểm quậy tiết này (+40 Xu)", reward = 40 },
+}
+for _, missionEntry in ipairs(MISSION_POOL) do
+	table.freeze(missionEntry)
+end
+table.freeze(MISSION_POOL)
 
 local missionByUser: { [number]: RoundMission } = {}
 local teacherRoundCatchesByUser: { [number]: number } = {}
 
 local roundNumber: number = 1
 local roundTimeLeft: number = GameConfig.ROUND_DURATION_SEC
+local lastClockRoundedSec: number = -1
 local intermissionLeft: number = 0.0
+local eventTriggeredThisRound: boolean = false
+local activeEventId: GameTypes.ClassroomEventId = "none"
+local activeEventName: string = ""
+local activeEventLeft: number = 0.0
 local prankTickAccum: number = 0.0
 local botTickAccum: number = 0.0
 local spatialTickAccum: number = 0.0
@@ -137,12 +148,17 @@ local function tryCompleteMission(player: Player, missionId: string)
 	end
 	m.done = true
 	local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
-	DataProfileService.addCoins(player, m.reward, has2x)
+	local eventMult = if activeEventId == "double_coins" then 2 else 1
+	local baseReward = m.reward * eventMult
+	local shownReward = if has2x then baseReward * 2 else baseReward
+	DataProfileService.addCoins(player, baseReward, has2x)
+	local prof = DataProfileService.getProfile(player)
+	prof.TotalScore += 30
 	local dIdx = deskIndexByUserId[player.UserId] or 0
 	if dIdx > 0 then
 		desks[dIdx].roundScore += 30
 	end
-	notifyPlayer(player, string.format("⭐ HOÀN THÀNH NHIỆM VỤ TIẾT! (+%d Xu Quậy Phá)", m.reward))
+	notifyPlayer(player, string.format("⭐ HOÀN THÀNH NHIỆM VỤ TIẾT! (+%d Xu Quậy Phá)", shownReward))
 end
 
 local function setDeskOccupant(slot: DeskOccupantState, newUserId: number, newName: string, isBot: boolean)
@@ -355,6 +371,63 @@ local function destroyDeskPropVisual(deskIdx: number)
 		deskPropModelByDesk[deskIdx] = nil
 	end
 	deskPropActionByDesk[deskIdx] = ""
+end
+
+local function findDeskSkinDef(skinId: string): GameTypes.DeskSkinDef
+	for _, skin in ipairs(GameConfig.DESK_SKINS) do
+		if skin.id == skinId then
+			return skin
+		end
+	end
+	return GameConfig.DESK_SKINS[1]
+end
+
+-- Áp dụng Skin Bàn Học 3D (gỗ / pastel / neon RGB / vàng trùm quậy) trực tiếp lên Desk_XX
+local function applyDeskSkinVisual(deskIdx: number, skinId: string)
+	if appliedDeskSkinByDesk[deskIdx] == skinId then
+		return
+	end
+	local mapFolder = mapFolderRef
+	local desksFolder = if mapFolder then mapFolder:FindFirstChild("Desks") else nil
+	local deskModel = if desksFolder then desksFolder:FindFirstChild(string.format("Desk_%02d", deskIdx)) else nil
+	if not deskModel then
+		return
+	end
+
+	local skin = findDeskSkinDef(skinId)
+	local top = deskModel:FindFirstChild("DeskTop")
+	if top and top:IsA("BasePart") then
+		top.Color = skin.topColor
+		top.Material = skin.topMaterial
+	end
+	local legL = deskModel:FindFirstChild("LegLeft")
+	if legL and legL:IsA("BasePart") then
+		legL.Color = skin.legColor
+	end
+	local legR = deskModel:FindFirstChild("LegRight")
+	if legR and legR:IsA("BasePart") then
+		legR.Color = skin.legColor
+	end
+
+	local oldTrim = deskModel:FindFirstChild("SkinNeonTrim")
+	if oldTrim then
+		oldTrim:Destroy()
+	end
+
+	if skin.accentColor ~= nil and top and top:IsA("BasePart") then
+		local trim = Instance.new("Part")
+		trim.Name = "SkinNeonTrim"
+		trim.Size = Vector3.new(4.26, 0.14, 0.14)
+		trim.Position = top.Position + Vector3.new(0, 0.02, -1.32)
+		trim.Anchored = true
+		trim.CanCollide = false
+		trim.Color = skin.accentColor
+		trim.Material = Enum.Material.Neon
+		trim:SetAttribute("IsLowEndDecor", true)
+		trim.Parent = deskModel
+	end
+
+	appliedDeskSkinByDesk[deskIdx] = skin.id
 end
 
 -- Dựng đạo cụ 3D trực quan riêng biệt cho đủ 6 trạng thái bàn học (bao gồm Sách Giáo Khoa & Nồi Lẩu Mini bốc khói)
@@ -908,6 +981,7 @@ local function positionPlayerCharacterForRole(player: Player, deskIndex: number,
 			hum.WalkSpeed = 0
 			hum.JumpPower = 0
 			hum.PlatformStand = true
+			root.CFrame = CFrame.new(0, 3.0, -21.8) * CFrame.Angles(math.rad(-75), math.pi, math.rad(14))
 		elseif phase == "SCANNING_CLASS" then
 			hum.WalkSpeed = 20
 			hum.JumpPower = 50
@@ -957,7 +1031,9 @@ local function applyTeacherPvPPhasePose(phase: GameTypes.TeacherPhase)
 		hum.JumpPower = 0
 		hum.PlatformStand = true
 		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = CFrame.new(root.Position.X, math.max(2.6, root.Position.Y), root.Position.Z)
+		local safeX = math.clamp(root.Position.X, -20.0, 20.0)
+		local safeZ = math.clamp(root.Position.Z, -22.2, 22.0)
+		root.CFrame = CFrame.new(safeX, math.max(2.6, root.Position.Y), safeZ)
 			* CFrame.Angles(math.rad(-75), math.pi, math.rad(14))
 	elseif phase == "SCANNING_CLASS" then
 		hum.PlatformStand = false
@@ -966,9 +1042,11 @@ local function applyTeacherPvPPhasePose(phase: GameTypes.TeacherPhase)
 		hum.JumpPower = 50
 		root.AssemblyAngularVelocity = Vector3.zero
 		local pos = root.Position
-		-- Tránh đặt trùng hộp va chạm TeacherDesk (X trong [-3.25, 3.25], Z trong [-19.0, -16.0])
-		local safeZ = if math.abs(pos.X) <= 4.0 and pos.Z > -19.8 and pos.Z < -15.0 then -21.2 else math.min(pos.Z, -14.5)
-		root.CFrame = CFrame.new(pos.X, math.max(3.8, pos.Y), safeZ) * CFrame.Angles(0, math.pi, 0)
+		-- Tránh đặt trùng hộp va chạm TeacherDesk (X trong [-3.25, 3.25], Z trong [-19.0, -16.0]) và kẹp biên phòng
+		local safeX = math.clamp(pos.X, -20.0, 20.0)
+		local rawZ = if math.abs(safeX) <= 4.0 and pos.Z > -19.8 and pos.Z < -15.0 then -21.2 else math.min(pos.Z, -14.5)
+		local safeZ = math.clamp(rawZ, -23.5, -14.5)
+		root.CFrame = CFrame.new(safeX, math.max(3.8, pos.Y), safeZ) * CFrame.Angles(0, math.pi, 0)
 	elseif phase == "WRITING_BOARD" then
 		hum.PlatformStand = false
 		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
@@ -1012,6 +1090,7 @@ local function spawnBotInSlot(slot: DeskOccupantState)
 	slot.roundFrames = 0
 	slot.roundChalkSaves = 0
 	spawnBotModelAtDesk(slot.deskIndex, bName)
+	applyDeskSkinVisual(slot.deskIndex, "classic_wood")
 	updateDeskPropVisual(slot.deskIndex)
 end
 
@@ -1093,7 +1172,8 @@ local function reclaimOneFarthestBot(excludeDeskIdx: number)
 	local bestMinDistToHuman = -1.0
 	for _, slot in ipairs(desks) do
 		if slot.isBot and slot.deskIndex ~= excludeDeskIdx then
-			local holdingEv = (activeEvidence ~= nil and activeEvidence.deskIndex == slot.deskIndex)
+			local ev = activeEvidence
+			local holdingEv = (ev ~= nil and ev.deskIndex == slot.deskIndex)
 			if not holdingEv then
 				local minHumanDist = math.huge
 				for _, other in ipairs(desks) do
@@ -1122,11 +1202,12 @@ local function reclaimOneFarthestBot(excludeDeskIdx: number)
 end
 
 function RoundAndEvidenceService.assignPlayerToDesk(player: Player)
-	if not missionByUser[player.UserId] then
-		assignRandomMission(player.UserId)
-	end
 	local teacher = TeacherController.getCurrentTeacher()
-	if teacher and teacher.UserId == player.UserId then
+	local isTeacher = (teacher ~= nil and teacher.UserId == player.UserId)
+	if not missionByUser[player.UserId] then
+		assignRandomMission(player.UserId, isTeacher)
+	end
+	if isTeacher then
 		positionPlayerCharacterForRole(player, 0, true)
 		return
 	end
@@ -1155,7 +1236,8 @@ function RoundAndEvidenceService.assignPlayerToDesk(player: Player)
 		if desks[idx].occupantUserId == 0 or desks[idx].isBot then
 			if desks[idx].isBot then
 				replacedBot = true
-				if activeEvidence and activeEvidence.deskIndex == idx then
+				local ev = activeEvidence
+				if ev and ev.deskIndex == idx then
 					activeEvidence = nil
 					updateEvidenceVisual()
 				end
@@ -1178,6 +1260,8 @@ function RoundAndEvidenceService.assignPlayerToDesk(player: Player)
 		slot.roundFrames = 0
 		slot.roundChalkSaves = 0
 		updateDeskPropVisual(chosenIdx)
+		local prof = DataProfileService.getProfile(player)
+		applyDeskSkinVisual(chosenIdx, prof.EquippedDeskSkin)
 		positionPlayerCharacterForRole(player, chosenIdx, false)
 
 		-- Nếu ngồi vào ghế trống mà tổng số bàn đang vượt ngưỡng tối thiểu và vẫn còn Bot, thu hồi 1 Bot xa nhất
@@ -1198,7 +1282,8 @@ function RoundAndEvidenceService.relocateVipToBackRow(player: Player)
 		return
 	end
 	for idx = 16, 13, -1 do
-		local botHoldsEvidence = (activeEvidence ~= nil and activeEvidence.deskIndex == idx)
+		local ev = activeEvidence
+		local botHoldsEvidence = (ev ~= nil and ev.deskIndex == idx)
 		if (desks[idx].occupantUserId == 0 or desks[idx].isBot) and not botHoldsEvidence then
 			local oldSlot = desks[curIdx]
 			if desks[idx].isBot then
@@ -1210,15 +1295,19 @@ function RoundAndEvidenceService.relocateVipToBackRow(player: Player)
 			local prevFrames = oldSlot.roundFrames
 			local prevSaves = oldSlot.roundChalkSaves
 			local prevAct = oldSlot.currentAction
-			if activeEvidence and activeEvidence.deskIndex == curIdx then
-				activeEvidence.deskIndex = idx
+			local curEv = activeEvidence
+			if curEv and curEv.deskIndex == curIdx then
+				curEv.deskIndex = idx
 				updateEvidenceVisual()
 			end
 			hallwayLaunchTimeByDesk[curIdx] = nil
 			returnShieldUntilByDesk[curIdx] = nil
+			hallwayLaunchTimeByDesk[idx] = nil
+			returnShieldUntilByDesk[idx] = nil
 			setDeskOccupant(oldSlot, 0, "", false)
 			oldSlot.currentAction = "act_innocent"
 			destroyDeskPropVisual(curIdx)
+			applyDeskSkinVisual(curIdx, "classic_wood")
 
 			setDeskOccupant(newSlot, player.UserId, player.DisplayName, false)
 			newSlot.currentAction = prevAct
@@ -1227,6 +1316,7 @@ function RoundAndEvidenceService.relocateVipToBackRow(player: Player)
 			newSlot.roundFrames = prevFrames
 			newSlot.roundChalkSaves = prevSaves
 			updateDeskPropVisual(idx)
+			applyDeskSkinVisual(idx, DataProfileService.getProfile(player).EquippedDeskSkin)
 			positionPlayerCharacterForRole(player, idx, false)
 			rebalanceBots()
 			notifyPlayer(player, string.format("👑 Đã chuyển bạn lên Bàn VIP Cuối Lớp (Bàn %02d)!", idx))
@@ -1257,7 +1347,7 @@ function RoundAndEvidenceService.setPlayerPrankAction(player: Player, actionId: 
 	updateDeskPropVisual(dIdx)
 
 	if actionId == "act_innocent" and activeEvidence and activeEvidence.deskIndex == dIdx then
-		notifyPlayer(player, "⚠️ Tang Vật Nóng vẫn còn trên mặt bàn! Bấm HẤT ĐỔ TỘI BÀN BÊN [F] ngay!")
+		notifyPlayer(player, "⚠️ Tang Vật Nóng vẫn còn trên mặt bàn! Bấm HẤT ĐỔ TỘI BÀN BÊN ngay!")
 	end
 end
 
@@ -1295,6 +1385,9 @@ function RoundAndEvidenceService.canSpawnOpponentHotpotBomb(buyer: Player): bool
 end
 
 function RoundAndEvidenceService.spawnRandomOpponentHotpotBomb(buyer: Player): boolean
+	if intermissionLeft > 0 or TeacherController.getPhase() == "SCANNING_CLASS" then
+		return false
+	end
 	local candidates: { number } = {}
 	local now = os.clock()
 	for _, slot in ipairs(desks) do
@@ -1388,13 +1481,16 @@ local function executeEvidencePassFromDesk(
 	if not victimSlot.isBot then
 		local victimPlayer = Players:GetPlayerByUserId(victimSlot.occupantUserId)
 		if victimPlayer then
-			notifyPlayer(victimPlayer, "😱 " .. passerName .. " vừa ném Tang Vật Nóng sang bàn bạn! HẤT ĐI [F] NGAY!")
+			notifyPlayer(victimPlayer, "😱 " .. passerName .. " vừa ném Tang Vật Nóng sang bàn bạn! HẤT ĐỔ TỘI NGAY!")
 		end
 	end
 	return true, victimSlot.occupantName
 end
 
 function RoundAndEvidenceService.tryPassHotEvidence(player: Player, preferredTargetDesk: number): (boolean, string)
+	if intermissionLeft > 0 then
+		return false, "🔔 Đang giờ ra chơi chuyển tiết!"
+	end
 	local now = os.clock()
 	local myDeskIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
 	if myDeskIdx == 0 or desks[myDeskIdx].inHallwayUntil > now then
@@ -1425,14 +1521,16 @@ function RoundAndEvidenceService.tryPassHotEvidence(player: Player, preferredTar
 		if isClutchWindow and not clutchRewardedInCycle[player.UserId] then
 			clutchRewardedInCycle[player.UserId] = true
 			local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
-			DataProfileService.addCoins(player, GameConfig.CLUTCH_PASS_BONUS_COINS, has2x)
+			local clutchMult = if activeEventId == "double_coins" then 2 else 1
+			local clutchCoins = GameConfig.CLUTCH_PASS_BONUS_COINS * clutchMult
+			DataProfileService.addCoins(player, clutchCoins, has2x)
 			desks[myDeskIdx].roundScore += 20
 			notifyPlayer(
 				player,
 				"⚡ CLUTCH PASS PHÚT CHÓT! Hất sang bàn "
 					.. targetOrReason
 					.. " (+"
-					.. tostring(GameConfig.CLUTCH_PASS_BONUS_COINS)
+					.. tostring(clutchCoins)
 					.. " Xu)!"
 			)
 		else
@@ -1496,7 +1594,10 @@ local function punishSlotToHallway(slot: DeskOccupantState, reasonLabel: string,
 		local framer = Players:GetPlayerByUserId(framerUserId)
 		if framer then
 			local has2x = MonetizationService.hasGamepass(framer, "royal_snack_pack")
-			DataProfileService.addCoins(framer, GameConfig.FRAME_SUCCESS_BONUS_COINS, has2x)
+			local eventExtra = if activeEventId == "spicy_hotpot_rush" then 15 else 0
+			local eventMult = if activeEventId == "double_coins" then 2 else 1
+			local frameCoins = (GameConfig.FRAME_SUCCESS_BONUS_COINS + eventExtra) * eventMult
+			DataProfileService.addCoins(framer, frameCoins, has2x)
 			local fProf = DataProfileService.getProfile(framer)
 			fProf.FriendsFramed += 1
 			DataProfileService.syncLeaderstats(framer)
@@ -1505,16 +1606,22 @@ local function punishSlotToHallway(slot: DeskOccupantState, reasonLabel: string,
 			if fDesk > 0 then
 				desks[fDesk].roundFrames += 1
 				desks[fDesk].roundScore += 45
-				spawnWorldCallout(desks[fDesk].position + Vector3.new(0, 5.4, 0), "😈 ĐỔ TỘI +30 XU!", Color3.fromRGB(253, 224, 71))
+				spawnWorldCallout(
+					desks[fDesk].position + Vector3.new(0, 5.4, 0),
+					string.format("😈 ĐỔ TỘI +%d XU!", frameCoins),
+					Color3.fromRGB(253, 224, 71)
+				)
 			end
-			notifyPlayer(framer, "😈 ĐỔ TỘI ĐỈNH CAO! " .. slot.occupantName .. " bay qua cửa sổ thay bạn (+30 Xu)!")
+			notifyPlayer(framer, string.format("😈 ĐỔ TỘI ĐỈNH CAO! %s bay qua cửa sổ thay bạn (+%d Xu)!", slot.occupantName, frameCoins))
 		end
 	end
 
 	local teacher = TeacherController.getCurrentTeacher()
 	if teacher and teacherBonusCoins > 0 then
 		local has2x = MonetizationService.hasGamepass(teacher, "royal_snack_pack")
-		DataProfileService.addCoins(teacher, teacherBonusCoins, has2x)
+		local eventMult = if activeEventId == "double_coins" then 2 else 1
+		local finalTeacherBonus = teacherBonusCoins * eventMult
+		DataProfileService.addCoins(teacher, finalTeacherBonus, has2x)
 		local tProf = DataProfileService.getProfile(teacher)
 		tProf.TeacherCatches += 1
 		local tCatches = (teacherRoundCatchesByUser[teacher.UserId] or 0) + 1
@@ -1522,7 +1629,7 @@ local function punishSlotToHallway(slot: DeskOccupantState, reasonLabel: string,
 		if tCatches >= 2 then
 			tryCompleteMission(teacher, "teacher_catch_2")
 		end
-		notifyPlayer(teacher, "👨‍🏫 Bắt trúng " .. slot.occupantName .. "! (+" .. tostring(teacherBonusCoins) .. " Xu Giám Thị)")
+		notifyPlayer(teacher, "👨‍🏫 Bắt trúng " .. slot.occupantName .. "! (+" .. tostring(finalTeacherBonus) .. " Xu Giám Thị)")
 	end
 end
 
@@ -1530,13 +1637,14 @@ function RoundAndEvidenceService.scanAndCatchViolators()
 	local now = os.clock()
 	for _, slot in ipairs(desks) do
 		if slot.occupantUserId ~= 0 and slot.inHallwayUntil <= now then
-			local hasEvidenceHere = (activeEvidence ~= nil and activeEvidence.deskIndex == slot.deskIndex)
+			local ev = activeEvidence
+			local hasEvidenceHere = (ev ~= nil and ev.deskIndex == slot.deskIndex)
 			local actDef = GameConfig.PRANK_ACTIONS[slot.currentAction]
 			local caughtDoingPrank = (actDef ~= nil and not actDef.isSafeWhenScanned)
 
-			if hasEvidenceHere and activeEvidence then
-				local evName = GameConfig.EVIDENCE_NAMES[activeEvidence.evidenceId] or "Tang vật"
-				local framerId = activeEvidence.lastPasserUserId
+			if hasEvidenceHere and ev then
+				local evName = GameConfig.EVIDENCE_NAMES[ev.evidenceId] or "Tang vật"
+				local framerId = ev.lastPasserUserId
 				activeEvidence = nil
 				updateEvidenceVisual()
 				punishSlotToHallway(slot, evName, framerId, 18)
@@ -1632,6 +1740,10 @@ local function checkHallwayActionCooldown(userId: number, actionId: string, cool
 end
 
 function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: string)
+	if intermissionLeft > 0 then
+		notifyPlayer(player, "🔔 Đang giờ ra chơi chuyển tiết!")
+		return
+	end
 	local now = os.clock()
 	local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
 	if dIdx == 0 or desks[dIdx].inHallwayUntil <= now then
@@ -1642,6 +1754,7 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 	local slot = desks[dIdx]
 	local prof = DataProfileService.getProfile(player)
 	local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
+	local cdScale = if activeEventId == "chalk_frenzy" then 0.5 else 1.0
 
 	local char = player.Character
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
@@ -1650,7 +1763,7 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 	local podiumTarget = GameConfig.PODIUM_POSITION + Vector3.new(0, 3.0, 0)
 
 	if actionId == "toss_chalk" then
-		local okCd, remain = checkHallwayActionCooldown(player.UserId, "toss_chalk", GameConfig.CHALK_ACTION_COOLDOWN_SEC)
+		local okCd, remain = checkHallwayActionCooldown(player.UserId, "toss_chalk", GameConfig.CHALK_ACTION_COOLDOWN_SEC * cdScale)
 		if not okCd then
 			notifyPlayer(player, string.format("⏳ Đang nhặt viên phấn mới (%.1fs)!", remain))
 			return
@@ -1663,7 +1776,10 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 
 		local savedClass = TeacherController.applyChalkDistract()
 		local upgraded = prof.OwnedUpgrades["sniper_chalk"] == true
-		local reward = if upgraded then GameConfig.CHALK_UPGRADED_REWARD_COINS else GameConfig.CHALK_BASE_REWARD_COINS
+		local baseReward = if upgraded then GameConfig.CHALK_UPGRADED_REWARD_COINS else GameConfig.CHALK_BASE_REWARD_COINS
+		local frenzyBonus = if activeEventId == "chalk_frenzy" then 10 else 0
+		local eventMult = if activeEventId == "double_coins" then 2 else 1
+		local reward = (baseReward + frenzyBonus) * eventMult
 		local shaveSec = if upgraded then 4.5 else 3.0
 
 		DataProfileService.addCoins(player, reward, has2x)
@@ -1671,6 +1787,10 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 		slot.inHallwayUntil = math.max(now + 0.3, slot.inHallwayUntil - shaveSec)
 
 		if savedClass then
+			table.clear(clutchRewardedInCycle)
+			if activeEvidence then
+				activeEvidence.passChainCount = 0
+			end
 			prof.HallwaySaves += 1
 			slot.roundChalkSaves += 1
 			slot.roundScore += 35
@@ -1686,7 +1806,7 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 			notifyPlayer(player, "🍌 Trên bục giảng đã có sẵn bẫy vỏ chuối rồi!")
 			return
 		end
-		local okCd, remain = checkHallwayActionCooldown(player.UserId, "throw_banana", GameConfig.BANANA_ACTION_COOLDOWN_SEC)
+		local okCd, remain = checkHallwayActionCooldown(player.UserId, "throw_banana", GameConfig.BANANA_ACTION_COOLDOWN_SEC * cdScale)
 		if not okCd then
 			notifyPlayer(player, string.format("⏳ Chờ %.1fs mới bóc xong vỏ chuối mới!", remain))
 			return
@@ -1694,11 +1814,13 @@ function RoundAndEvidenceService.handleHallwayAction(player: Player, actionId: s
 		if TeacherController.armBananaTrap() then
 			spawnArcBeamEffect(windowOrigin, GameConfig.PODIUM_POSITION, Color3.fromRGB(250, 204, 21))
 			RagdollService.playDetachedWorldSound(GameConfig.PODIUM_POSITION, "rbxassetid://12222216", 0.55, 1.1)
-			DataProfileService.addCoins(player, 12, has2x)
-			notifyPlayer(player, "🍌 Đã quăng vỏ chuối lên bục giảng! Lượt quay đầu tới Giám Thị sẽ trượt ngã!")
+			local eventMult = if activeEventId == "double_coins" then 2 else 1
+			local bananaCoins = 12 * eventMult
+			DataProfileService.addCoins(player, bananaCoins, has2x)
+			notifyPlayer(player, string.format("🍌 Đã quăng vỏ chuối lên bục giảng (+%d Xu)! Lượt quay đầu tới Giám Thị sẽ trượt ngã!", bananaCoins))
 		end
 	elseif actionId == "beg_pardon" then
-		local okCd, remain = checkHallwayActionCooldown(player.UserId, "beg_pardon", GameConfig.BEG_ACTION_COOLDOWN_SEC)
+		local okCd, remain = checkHallwayActionCooldown(player.UserId, "beg_pardon", GameConfig.BEG_ACTION_COOLDOWN_SEC * cdScale)
 		if not okCd then
 			notifyPlayer(player, string.format("🙏 Đừng năn nỉ dồn dập quá, chờ %.1fs!", remain))
 			return
@@ -1727,20 +1849,94 @@ function RoundAndEvidenceService.grantHallwayPardon(player: Player)
 	positionPlayerCharacterForRole(player, dIdx, false)
 end
 
-function RoundAndEvidenceService.handleBuyF2PUpgrade(player: Player, upgradeId: string)
+function RoundAndEvidenceService.handleBuyF2PUpgrade(player: Player, commandId: string)
 	local prof = DataProfileService.getProfile(player)
-	if prof.OwnedUpgrades[upgradeId] == true then
+
+	-- 1. Lưu cài đặt máy yếu & âm thanh bền vững (`pref:<key>:<0|1>`)
+	if string.sub(commandId, 1, 5) == "pref:" then
+		local rest = string.sub(commandId, 6)
+		local colonPos = string.find(rest, ":", 1, true)
+		if colonPos then
+			local prefKey = string.sub(rest, 1, colonPos - 1)
+			local prefVal = string.sub(rest, colonPos + 1)
+			DataProfileService.setClientPref(player, prefKey, prefVal == "1")
+		end
+		return
+	end
+
+	-- 1b. Biểu cảm / Quick-Chat 1 chạm (`emote:<id>`) hiện bóng nổi 3D trên đầu (cooldown 2.0s chống spam)
+	if string.sub(commandId, 1, 6) == "emote:" then
+		local emoteId = string.sub(commandId, 7)
+		local now = os.clock()
+		local prevEmote = lastEmoteClockByUser[player.UserId] or 0
+		if (now - prevEmote) < GameConfig.EMOTE_COOLDOWN_SEC then
+			return
+		end
+		local emDef: GameTypes.ClassroomEmoteDef? = nil
+		for _, item in ipairs(GameConfig.CLASSROOM_EMOTES) do
+			if item.id == emoteId then
+				emDef = item
+				break
+			end
+		end
+		if not emDef then
+			return
+		end
+		lastEmoteClockByUser[player.UserId] = now
+		local char = player.Character
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		local origin: Vector3
+		if root and root:IsA("BasePart") then
+			origin = root.Position + Vector3.new(0, 3.4, 0)
+		else
+			local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
+			origin = if dIdx > 0
+				then (desks[dIdx].position + Vector3.new(0, 4.8, 0))
+				else (GameConfig.PODIUM_POSITION + Vector3.new(0, 5.2, 0))
+		end
+		spawnWorldCallout(origin, player.DisplayName .. ": " .. emDef.calloutText, emDef.color)
+		RagdollService.playDetachedWorldSound(origin, "rbxassetid://12222084", 0.35, 1.45)
+		return
+	end
+
+	-- 2. Mua hoặc trang bị Skin Bàn Học 3D (`skin:<skinId>`)
+	if string.sub(commandId, 1, 5) == "skin:" then
+		local skinId = string.sub(commandId, 6)
+		local skinDef = findDeskSkinDef(skinId)
+		if skinDef.id ~= skinId then
+			return
+		end
+		if prof.OwnedDeskSkins[skinId] ~= true then
+			if not DataProfileService.spendCoins(player, skinDef.costCoins) then
+				notifyPlayer(player, "🪙 Chưa đủ Xu mở khóa skin (" .. tostring(prof.PrankCoins) .. "/" .. tostring(skinDef.costCoins) .. " Xu)!")
+				return
+			end
+			prof.OwnedDeskSkins[skinId] = true
+			notifyPlayer(player, "✨ Đã mở khóa & trang bị " .. skinDef.name .. "!")
+		else
+			notifyPlayer(player, "🪑 Đã trang bị " .. skinDef.name .. "!")
+		end
+		DataProfileService.setEquippedDeskSkin(player, skinId)
+		local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
+		if dIdx > 0 then
+			applyDeskSkinVisual(dIdx, skinId)
+		end
+		return
+	end
+
+	-- 3. Mua 4 nâng cấp gameplay F2P
+	if prof.OwnedUpgrades[commandId] == true then
 		notifyPlayer(player, "✅ Bạn đã nâng cấp món này rồi!")
 		return
 	end
 
 	for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
-		if upg.id == upgradeId then
+		if upg.id == commandId then
 			if not DataProfileService.spendCoins(player, upg.costCoins) then
 				notifyPlayer(player, "🪙 Chưa đủ Xu Quậy Phá (" .. tostring(prof.PrankCoins) .. "/" .. tostring(upg.costCoins) .. " Xu)!")
 				return
 			end
-			prof.OwnedUpgrades[upgradeId] = true
+			prof.OwnedUpgrades[commandId] = true
 			notifyPlayer(player, "🎉 Đã sắm thành công " .. upg.name .. "!")
 			return
 		end
@@ -1841,10 +2037,11 @@ local function stepBotAiTick()
 					slot.currentAction = "act_innocent"
 					updateDeskPropVisual(slot.deskIndex)
 				end
+				local ev = activeEvidence
 				if
-					activeEvidence
-					and activeEvidence.deskIndex == slot.deskIndex
-					and (now - activeEvidence.lastPassTime) >= 0.32
+					ev
+					and ev.deskIndex == slot.deskIndex
+					and (now - ev.lastPassTime) >= 0.32
 					and math.random() < 0.35
 				then
 					executeEvidencePassFromDesk(
@@ -1930,7 +2127,8 @@ local function stepPrankRewardsTick()
 					if p then
 						local has2x = MonetizationService.hasGamepass(p, "royal_snack_pack")
 						local vipMult = if MonetizationService.hasGamepass(p, "vip_backrow") then 1.2 else 1.0
-						DataProfileService.addCoins(p, math.ceil(actDef.coinsPerTick * vipMult * comboMult), has2x)
+						local eventCoinMult = if activeEventId == "double_coins" then 2.0 else 1.0
+						DataProfileService.addCoins(p, math.ceil(actDef.coinsPerTick * vipMult * comboMult * eventCoinMult), has2x)
 						local prof = DataProfileService.getProfile(p)
 						prof.TotalScore += scaledScore
 						if slot.roundScore >= 180 then
@@ -1939,12 +2137,15 @@ local function stepPrankRewardsTick()
 					end
 				end
 
-				if activeEvidence == nil and math.random() < actDef.hotEvidenceChance then
+				local evChance = if activeEventId == "spicy_hotpot_rush"
+					then math.min(0.85, actDef.hotEvidenceChance * 2.0)
+					else actDef.hotEvidenceChance
+				if activeEvidence == nil and math.random() < evChance then
 					RoundAndEvidenceService.spawnHotEvidenceOnDesk(slot.deskIndex, slot.occupantUserId)
 					if not slot.isBot then
 						local p = Players:GetPlayerByUserId(slot.occupantUserId)
 						if p then
-							notifyPlayer(p, "🍲 Tang Vật Nóng xuất hiện trên bàn! Nhớ HẤT ĐỔ TỘI BÀN BÊN [F] trước khi thầy quay lại!")
+							notifyPlayer(p, "🍲 Tang Vật Nóng xuất hiện trên bàn! Nhớ HẤT ĐỔ TỘI BÀN BÊN trước khi thầy quay lại!")
 						end
 					end
 				end
@@ -1994,6 +2195,17 @@ local function finishRoundAndRotateTeacher()
 
 	table.clear(streakTicksByUser)
 	table.clear(clutchRewardedInCycle)
+	table.clear(teacherRoundCatchesByUser)
+	table.clear(returnShieldUntilByDesk)
+	table.clear(hallwayLaunchTimeByDesk)
+	table.clear(hallwayCooldownByUserKey)
+	eventTriggeredThisRound = false
+	activeEventId = "none"
+	activeEventName = ""
+	activeEventLeft = 0.0
+	lastClockRoundedSec = -1
+	TeacherController.setActiveEventVisual("none", "")
+	TeacherController.updateWallClockHand(0)
 	activeEvidence = nil
 	updateEvidenceVisual()
 	RagdollService.playDetachedWorldSound(GameConfig.BLACKBOARD_POSITION, "rbxassetid://12221967", 0.75, 0.92)
@@ -2007,7 +2219,7 @@ local function finishRoundAndRotateTeacher()
 		topChalkName = topChalkName,
 		topChalk = topChalk,
 	}
-	roundSummaryUntil = os.clock() + 6.0
+	roundSummaryUntil = os.clock() + GameConfig.INTERMISSION_DURATION_SEC
 	roundNumber += 1
 
 	broadcastToast(
@@ -2038,6 +2250,7 @@ local function finishRoundAndRotateTeacher()
 			setDeskOccupant(desks[oldDesk], 0, "", false)
 			desks[oldDesk].currentAction = "act_innocent"
 			destroyDeskPropVisual(oldDesk)
+			applyDeskSkinVisual(oldDesk, "classic_wood")
 		end
 		positionPlayerCharacterForRole(newTeacher, 0, true)
 		broadcastToast("👨‍🏫 HIỆP MỚI: " .. newTeacher.DisplayName .. " lên bục giảng làm GIÁM THỊ!")
@@ -2098,7 +2311,15 @@ local function broadcastClientStates()
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local prof = DataProfileService.getProfile(player)
+		local claimedDaily, streakDay, dailyBonus = DataProfileService.tryClaimDailyLogin(player)
+		if claimedDaily and dailyBonus > 0 then
+			notifyPlayer(player, string.format("📅 ĐIỂM DANH NGÀY %d! Nhận nóng +%d Xu Quậy Phá!", streakDay, dailyBonus))
+		end
+
 		local dIdx = RoundAndEvidenceService.findDeskIndexByUserId(player.UserId)
+		if dIdx > 0 and appliedDeskSkinByDesk[dIdx] ~= prof.EquippedDeskSkin then
+			applyDeskSkinVisual(dIdx, prof.EquippedDeskSkin)
+		end
 		local role: PlayerRole = "StudentInClass"
 		local myAct: PrankActionId = "act_innocent"
 		local myScore = 0
@@ -2165,10 +2386,15 @@ local function broadcastClientStates()
 		local payload: ClientStatePayload = {
 			roundTimeLeft = math.max(0, math.ceil(roundTimeLeft)),
 			intermissionLeft = math.max(0, math.ceil(intermissionLeft)),
+			activeEventId = activeEventId,
+			activeEventName = activeEventName,
+			activeEventLeft = math.max(0, math.ceil(activeEventLeft)),
+			isNewPlayer = (prof.TotalScore < 180 and prof.FriendsFramed == 0),
 			teacherPhase = phase,
 			teacherName = teacherName,
 			isAiTeacher = (curTeacher == nil),
 			nextTeacherName = nextName,
+			hasTeacherTicket = TeacherController.hasPriorityTicket(player.UserId),
 			myRole = role,
 			myDeskIndex = dIdx,
 			myAction = myAct,
@@ -2182,6 +2408,10 @@ local function broadcastClientStates()
 			passableDeskIndices = passableTargets,
 			ownedUpgrades = prof.OwnedUpgrades,
 			ownedGamepasses = MonetizationService.getOwnedGamepassesMap(player),
+			ownedDeskSkins = prof.OwnedDeskSkins,
+			equippedDeskSkin = prof.EquippedDeskSkin,
+			savedPrefs = prof.ClientPrefs,
+			dailyStreak = prof.DailyStreak,
 			earlyWarningActive = earlyWarn,
 			teacherCountdownSec = countdownSec,
 			canTeacherTurn = canTeacherTurn,
@@ -2200,6 +2430,7 @@ end
 function RoundAndEvidenceService.handlePlayerRemoving(player: Player)
 	local uid = player.UserId
 	lastPassClockByUser[uid] = nil
+	lastEmoteClockByUser[uid] = nil
 	streakTicksByUser[uid] = nil
 	clutchRewardedInCycle[uid] = nil
 	missionByUser[uid] = nil
@@ -2228,6 +2459,7 @@ function RoundAndEvidenceService.handlePlayerRemoving(player: Player)
 		slot.roundFrames = 0
 		slot.roundChalkSaves = 0
 		destroyDeskPropVisual(dIdx)
+		applyDeskSkinVisual(dIdx, "classic_wood")
 	end
 	rebalanceBots()
 end
@@ -2245,7 +2477,7 @@ function RoundAndEvidenceService.init(mapFolder: Folder, remotes: RemotesBundle)
 			occupantUserId = 0,
 			occupantName = "",
 			isBot = false,
-			currentAction = "act_innocent",
+			currentAction = "act_innocent" :: PrankActionId,
 			inHallwayUntil = 0,
 			roundScore = 0,
 			roundFrames = 0,
@@ -2268,7 +2500,7 @@ function RoundAndEvidenceService.init(mapFolder: Folder, remotes: RemotesBundle)
 						return
 					end
 					local char = occ.Parent
-					local plr = if char then Players:GetPlayerFromCharacter(char) else nil
+					local plr = if char and char:IsA("Model") then Players:GetPlayerFromCharacter(char) else nil
 					if not plr then
 						return
 					end
@@ -2319,8 +2551,34 @@ function RoundAndEvidenceService.step(dt: number)
 	end
 
 	roundTimeLeft -= safeDt
+	local clockSec = math.max(0, math.ceil(roundTimeLeft))
+	if clockSec ~= lastClockRoundedSec then
+		lastClockRoundedSec = clockSec
+		TeacherController.updateWallClockHand(1 - (roundTimeLeft / GameConfig.ROUND_DURATION_SEC))
+	end
 	prankTickAccum += safeDt
 	botTickAccum += safeDt
+
+	-- Kích hoạt 1 Sự Kiện Đột Biến Ngẫu Nhiên Giữa Tiết (15s) tại mốc ~46s còn lại
+	if not eventTriggeredThisRound and roundTimeLeft <= GameConfig.RANDOM_EVENT_TRIGGER_LEFT_SEC and roundTimeLeft > 20 then
+		eventTriggeredThisRound = true
+		local pickedEv = GameConfig.CLASSROOM_EVENTS[math.random(1, #GameConfig.CLASSROOM_EVENTS)]
+		activeEventId = pickedEv.id
+		activeEventName = pickedEv.name
+		activeEventLeft = GameConfig.RANDOM_EVENT_DURATION_SEC
+		TeacherController.setActiveEventVisual(pickedEv.id, pickedEv.name)
+		RagdollService.playDetachedWorldSound(GameConfig.BLACKBOARD_POSITION, "rbxassetid://12221967", 0.72, 1.25)
+		spawnWorldCallout(GameConfig.PODIUM_POSITION + Vector3.new(0, 6.2, 0), pickedEv.name, Color3.fromRGB(253, 224, 71))
+		broadcastToast(pickedEv.banner)
+	elseif activeEventLeft > 0 then
+		activeEventLeft = math.max(0, activeEventLeft - safeDt)
+		if activeEventLeft <= 0 then
+			activeEventId = "none"
+			activeEventName = ""
+			TeacherController.setActiveEventVisual("none", "")
+			broadcastToast("⏱️ Hết sự kiện giữa tiết! Trở lại nhịp lớp học bình thường!")
+		end
+	end
 
 	local prevPhase = TeacherController.getPhase()
 

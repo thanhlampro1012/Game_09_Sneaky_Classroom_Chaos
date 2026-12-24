@@ -33,4 +33,17 @@ ClassroomHudController.init({
 	onReduceMotionChanged = function(enabled: boolean)
 		ClientImpulseHandler.setReduceMotion(enabled)
 	end,
+	onMotionStateChanged = function(
+		role: string,
+		action: string,
+		holdingBomb: boolean,
+		earlyWarn: boolean,
+		teacherPhase: string,
+		intermission: boolean
+	)
+		ClientImpulseHandler.setDeskMotionState(role, action, holdingBomb, earlyWarn, teacherPhase, intermission)
+	end,
+	onAimPodiumRequested = function()
+		ClientImpulseHandler.aimCameraAtPodium(true)
+	end,
 })

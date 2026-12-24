@@ -6,6 +6,12 @@ local GameTypes = require(script.Parent.GameTypes)
 
 type PrankActionDef = GameTypes.PrankActionDef
 type F2PUpgradeDef = GameTypes.F2PUpgradeDef
+type DeskSkinDef = GameTypes.DeskSkinDef
+type DeskSkinId = GameTypes.DeskSkinId
+type ClassroomEventDef = GameTypes.ClassroomEventDef
+type ClassroomEventId = GameTypes.ClassroomEventId
+type ClassroomEmoteDef = GameTypes.ClassroomEmoteDef
+type ClassroomEmoteId = GameTypes.ClassroomEmoteId
 type PrankActionId = GameTypes.PrankActionId
 type EvidenceId = GameTypes.EvidenceId
 
@@ -48,6 +54,8 @@ GameConfig.MAX_PASS_CHAIN_PER_WARNING = 5
 -- Thông số Hiệp Đấu & Chu Kỳ Giám Thị
 GameConfig.ROUND_DURATION_SEC = 90
 GameConfig.INTERMISSION_DURATION_SEC = 4.5
+GameConfig.RANDOM_EVENT_TRIGGER_LEFT_SEC = 46
+GameConfig.RANDOM_EVENT_DURATION_SEC = 15.0
 GameConfig.AI_WRITE_MIN_SEC = 3.20
 GameConfig.AI_WRITE_MAX_SEC = 6.50
 GameConfig.MAX_WRITING_EXTEND_SEC = 10.0
@@ -166,6 +174,105 @@ GameConfig.F2P_UPGRADES = table.freeze({
 		description = "Giảm thời gian đứng phạt ngoài hành lang từ 14s xuống còn 9s.",
 	}),
 } :: { F2PUpgradeDef })
+
+-- 4 Skin Bàn Học 3D mở khóa bằng Xu Quậy Phá (Retention dài hạn)
+GameConfig.DESK_SKINS = table.freeze({
+	table.freeze({
+		id = "classic_wood" :: DeskSkinId,
+		name = "🪵 Bàn Gỗ Cổ Điển",
+		costCoins = 0,
+		description = "Mặt bàn gỗ học đường chuẩn mực miễn phí.",
+		topColor = Color3.fromRGB(196, 142, 92),
+		legColor = Color3.fromRGB(71, 85, 105),
+		topMaterial = Enum.Material.Wood,
+		accentColor = nil,
+	}),
+	table.freeze({
+		id = "pastel_candy" :: DeskSkinId,
+		name = "🌸 Bàn Kẹo Ngọt Pastel",
+		costCoins = 150,
+		description = "Mặt bàn hồng phấn siêu nổi bật giữa lớp học!",
+		topColor = Color3.fromRGB(249, 168, 212),
+		legColor = Color3.fromRGB(241, 245, 249),
+		topMaterial = Enum.Material.SmoothPlastic,
+		accentColor = Color3.fromRGB(244, 114, 182),
+	}),
+	table.freeze({
+		id = "neon_gaming" :: DeskSkinId,
+		name = "🎮 Bàn Neon Gaming RGB",
+		costCoins = 320,
+		description = "Mặt bàn đen nhám kèm dải đèn LED Neon Cyan cực chất!",
+		topColor = Color3.fromRGB(15, 23, 42),
+		legColor = Color3.fromRGB(88, 28, 135),
+		topMaterial = Enum.Material.SmoothPlastic,
+		accentColor = Color3.fromRGB(34, 211, 238),
+	}),
+	table.freeze({
+		id = "golden_boss" :: DeskSkinId,
+		name = "👑 Bàn Vàng Trùm Quậy",
+		costCoins = 550,
+		description = "Mặt bàn vàng kim loại lấp lánh khẳng định đẳng cấp Trùm Quậy!",
+		topColor = Color3.fromRGB(250, 204, 21),
+		legColor = Color3.fromRGB(180, 83, 9),
+		topMaterial = Enum.Material.Metal,
+		accentColor = Color3.fromRGB(254, 240, 138),
+	}),
+} :: { DeskSkinDef })
+
+-- 3 Sự Kiện Đột Biến Ngẫu Nhiên Giữa Tiết (15 giây tạo cao trào Roblox Moments)
+GameConfig.CLASSROOM_EVENTS = table.freeze({
+	table.freeze({
+		id = "double_coins" :: ClassroomEventId,
+		name = "⚡ Giờ Thầy Đau Lưng (x2 Xu!)",
+		banner = "⚡ SỰ KIỆN GIỮA TIẾT: GIỜ THẦY ĐAU LƯNG — x2 TOÀN BỘ XU QUẬY TRONG 15 GIÂY!",
+	}),
+	table.freeze({
+		id = "spicy_hotpot_rush" :: ClassroomEventId,
+		name = "🌶️ Mưa Lẩu Siêu Cay (+15 Xu Đổ Tội!)",
+		banner = "🌶️ SỰ KIỆN GIỮA TIẾT: MƯA LẨU SIÊU CAY — BOM NỒI LẨU DỒN DẬP, ĐỔ TỘI +45 XU!",
+	}),
+	table.freeze({
+		id = "chalk_frenzy" :: ClassroomEventId,
+		name = "🎯 Đại Chiến Phấn (-50% Hồi Chiêu Hành Lang!)",
+		banner = "🎯 SỰ KIỆN GIỮA TIẾT: ĐẠI CHIẾN PHẤN — GIẢM 50% HỒI CHIÊU HÀNH LANG & +10 XU PHẤN!",
+	}),
+} :: { ClassroomEventDef })
+
+-- 3 Biểu Cảm / Quick-Chat 1 chạm vui nhộn hiện bóng nổi 3D trên đầu (cooldown 2.0s chống spam)
+GameConfig.EMOTE_COOLDOWN_SEC = 2.0
+GameConfig.CLASSROOM_EMOTES = table.freeze({
+	table.freeze({
+		id = "emote_haha" :: ClassroomEmoteId,
+		buttonLabel = "😂 Hất kịp",
+		calloutText = "😂 Hất kịp nha bạn hiền!",
+		color = Color3.fromRGB(253, 224, 71),
+	}),
+	table.freeze({
+		id = "emote_help" :: ClassroomEmoteId,
+		buttonLabel = "😱 Cứu tui",
+		calloutText = "😱 Cứu tui với cả lớp ơi!",
+		color = Color3.fromRGB(251, 146, 60),
+	}),
+	table.freeze({
+		id = "emote_shh" :: ClassroomEmoteId,
+		buttonLabel = "🤫 Suỵt!",
+		calloutText = "🤫 Suỵt! Thầy sắp quay!",
+		color = Color3.fromRGB(125, 211, 252),
+	}),
+} :: { ClassroomEmoteDef })
+
+-- Danh sách trắng 9 khóa Cài Đặt Máy Yếu & Âm Thanh được phép lưu qua DataStore
+GameConfig.CLIENT_PREF_KEYS = table.freeze({
+	potatoMode = true,
+	disableShadows = true,
+	hideDecorProps = true,
+	disableParticles = true,
+	disableHighlights = true,
+	reduceMotion = true,
+	sfxEnabled = true,
+	bgmEnabled = true,
+	showFps = true,
+} :: { [string]: boolean })
 
 function GameConfig.getDeskPosition(deskIndex: number): Vector3
 	local clamped = math.clamp(math.floor(deskIndex), 1, GameConfig.DESK_TOTAL)

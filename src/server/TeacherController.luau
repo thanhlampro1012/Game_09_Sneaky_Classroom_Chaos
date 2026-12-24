@@ -36,8 +36,13 @@ local mapFolderRef: Folder? = nil
 local aiRig: Model? = nil
 local alertLamp: Part? = nil
 local warningBillboard: BillboardGui? = nil
+local blackboardHeaderLabel: TextLabel? = nil
 local blackboardStatusLabel: TextLabel? = nil
+local ceilingLightParts: { Part } = {}
+local ceilingPointLights: { PointLight } = {}
+local wallClockMinHand: Part? = nil
 local bananaPropPart: Part? = nil
+local aiAnimAccum: number = 0.0
 
 local function rollAiWriteDuration(): number
 	return GameConfig.AI_WRITE_MIN_SEC + math.random() * (GameConfig.AI_WRITE_MAX_SEC - GameConfig.AI_WRITE_MIN_SEC)
@@ -127,13 +132,92 @@ function TeacherController.bindMapObjects(mapFolder: Folder, rig: Model)
 
 	local board = mapFolder:FindFirstChild("Blackboard")
 	local boardGui = if board then board:FindFirstChild("BlackboardDisplayGui") else nil
+	local headerLbl = if boardGui then boardGui:FindFirstChild("HeaderLabel") else nil
+	if headerLbl and headerLbl:IsA("TextLabel") then
+		blackboardHeaderLabel = headerLbl
+	end
 	local statusLbl = if boardGui then boardGui:FindFirstChild("StatusLabel") else nil
 	if statusLbl and statusLbl:IsA("TextLabel") then
 		blackboardStatusLabel = statusLbl
 	end
 
+	table.clear(ceilingLightParts)
+	table.clear(ceilingPointLights)
+	wallClockMinHand = nil
+	local decor = mapFolder:FindFirstChild("ClassroomDecorProps")
+	if decor then
+		for _, child in ipairs(decor:GetChildren()) do
+			if child:IsA("Part") and string.sub(child.Name, 1, 13) == "CeilingLight_" then
+				table.insert(ceilingLightParts, child)
+				local pl = child:FindFirstChild("ClassroomWarmLight")
+				if pl and pl:IsA("PointLight") then
+					table.insert(ceilingPointLights, pl)
+				end
+			end
+		end
+		local minHand = decor:FindFirstChild("WallClockHandMin")
+		if minHand and minHand:IsA("Part") then
+			wallClockMinHand = minHand
+		end
+	end
+
 	phaseTimeLeft = rollAiWriteDuration()
 	TeacherController.syncRigVisuals()
+end
+
+-- Xoay kim phút đồng hồ treo tường 3D theo tiến độ tiết học [0..1]
+function TeacherController.updateWallClockHand(roundProgress: number)
+	if not wallClockMinHand or not wallClockMinHand.Parent then
+		return
+	end
+	local p = math.clamp(roundProgress, 0, 1)
+	local angle = math.pi * 0.5 - p * math.pi * 2
+	wallClockMinHand.CFrame = CFrame.new(15.5, 12.2, -26.6) * CFrame.Angles(0, 0, angle) * CFrame.new(0.42, 0, 0)
+end
+
+-- Hiệu ứng không khí 3D cho Sự Kiện Đột Biến Giữa Tiết (KHÔNG chạm PointLight.Enabled để giữ quyền tắt đèn ở Potato Mode)
+function TeacherController.setActiveEventVisual(eventId: GameTypes.ClassroomEventId, eventName: string)
+	local headerText = "📚 LỚP HỌC NHẤT QUỶ NHÌ MA — NỘI QUY: CẤM ĂN VỤNG!"
+	local headerColor = Color3.fromRGB(248, 250, 252)
+	local fixtureColor = Color3.fromRGB(255, 251, 235)
+	local lightColor = Color3.fromRGB(255, 244, 214)
+	local lightBrightness = 0.65
+
+	if eventId == "double_coins" and #eventName > 0 then
+		headerText = "⚡ SỰ KIỆN 15s: " .. eventName
+		headerColor = Color3.fromRGB(253, 224, 71)
+		fixtureColor = Color3.fromRGB(254, 240, 138)
+		lightColor = Color3.fromRGB(253, 224, 71)
+		lightBrightness = 0.8
+	elseif eventId == "spicy_hotpot_rush" and #eventName > 0 then
+		headerText = "🌶️ SỰ KIỆN 15s: " .. eventName
+		headerColor = Color3.fromRGB(251, 146, 60)
+		fixtureColor = Color3.fromRGB(254, 215, 170)
+		lightColor = Color3.fromRGB(251, 146, 60)
+		lightBrightness = 0.8
+	elseif eventId == "chalk_frenzy" and #eventName > 0 then
+		headerText = "🎯 SỰ KIỆN 15s: " .. eventName
+		headerColor = Color3.fromRGB(125, 211, 252)
+		fixtureColor = Color3.fromRGB(224, 242, 254)
+		lightColor = Color3.fromRGB(125, 211, 252)
+		lightBrightness = 0.8
+	end
+
+	if blackboardHeaderLabel then
+		blackboardHeaderLabel.Text = headerText
+		blackboardHeaderLabel.TextColor3 = headerColor
+	end
+	for _, fixture in ipairs(ceilingLightParts) do
+		if fixture.Parent then
+			fixture.Color = fixtureColor
+		end
+	end
+	for _, pl in ipairs(ceilingPointLights) do
+		if pl.Parent then
+			pl.Color = lightColor
+			pl.Brightness = lightBrightness
+		end
+	end
 end
 
 function TeacherController.getPhase(): TeacherPhase
@@ -177,17 +261,21 @@ function TeacherController.enqueuePriorityTicket(userId: number)
 	table.insert(priorityTicketQueue, userId)
 end
 
-function TeacherController.isAlreadyTeacherOrFirstPriority(userId: number): boolean
-	if currentTeacher and currentTeacher.UserId == userId then
-		return true
-	end
-	-- Chặn mua trùng Vé Giám Thị nếu người chơi đã nằm sẵn trong hàng đợi ưu tiên (tránh mất Robux oan)
+function TeacherController.hasPriorityTicket(userId: number): boolean
 	for _, queuedUid in ipairs(priorityTicketQueue) do
 		if queuedUid == userId then
 			return true
 		end
 	end
 	return false
+end
+
+function TeacherController.isAlreadyTeacherOrFirstPriority(userId: number): boolean
+	if currentTeacher and currentTeacher.UserId == userId then
+		return true
+	end
+	-- Chặn mua trùng Vé Giám Thị nếu người chơi đã nằm sẵn trong hàng đợi ưu tiên (tránh mất Robux oan)
+	return TeacherController.hasPriorityTicket(userId)
 end
 
 function TeacherController.peekNextTeacherName(): string
@@ -200,9 +288,10 @@ function TeacherController.peekNextTeacherName(): string
 	if #Players:GetPlayers() < 2 then
 		return "Thầy Giám Thị AI"
 	end
+	local teacher = currentTeacher
 	for _, uid in ipairs(fairRotationQueue) do
 		local p = Players:GetPlayerByUserId(uid)
-		if p and (not currentTeacher or p.UserId ~= currentTeacher.UserId) then
+		if p and (not teacher or p.UserId ~= teacher.UserId) then
 			return p.DisplayName
 		end
 	end
@@ -281,6 +370,9 @@ function TeacherController.triggerPvPTurnAround(player: Player): (boolean, strin
 	if not currentTeacher or currentTeacher.UserId ~= player.UserId then
 		return false, "Bạn không phải Giám Thị ở hiệp này!"
 	end
+	if currentPhase == "STUNNED_SLIP" then
+		return false, "🍌 Bạn đang bị trượt vỏ chuối choáng! Chờ đứng dậy đã nhé!"
+	end
 	if currentPhase ~= "WRITING_BOARD" then
 		return false, "Đang trong lượt quan sát — Hãy chạm vào bàn có đồ ăn vụng để bắt!"
 	end
@@ -302,6 +394,7 @@ function TeacherController.applyChalkDistract(): boolean
 		phaseTimeLeft = math.min(GameConfig.MAX_WRITING_EXTEND_SEC, 4.2 + GameConfig.CHALK_DISTRACT_BONUS_SEC)
 		writeElapsedSec = 0.0
 		warningFlashAccum = 0.0
+		warningFlashRed = false
 		TeacherController.syncRigVisuals()
 		return true
 	end
@@ -444,6 +537,25 @@ function TeacherController.step(dt: number, callbacks: TeacherStepCallbacks)
 			phaseTimeLeft = rollAiWriteDuration()
 			writeElapsedSec = 0.0
 			TeacherController.syncRigVisuals()
+		end
+	end
+
+	-- Hoạt ảnh sống động 6Hz cho Thầy Giám Thị AI (chỉ chạy khi chưa có Giám Thị PvP)
+	if currentTeacher == nil and aiRig and aiRig.PrimaryPart then
+		aiAnimAccum += safeDt
+		if aiAnimAccum >= 0.16 then
+			aiAnimAccum = 0.0
+			local now = os.clock()
+			if currentPhase == "WRITING_BOARD" then
+				local swayX = math.sin(now * 2.4) * 0.45
+				local bobY = math.abs(math.sin(now * 5.2)) * 0.08
+				aiRig:PivotTo(CFrame.new(swayX, 4.0 + bobY, -22.0))
+			elseif currentPhase == "WARNING_06S" then
+				aiRig:PivotTo(CFrame.new(0, 4.18, -22.0) * CFrame.Angles(0, math.rad(22), 0))
+			elseif currentPhase == "SCANNING_CLASS" then
+				local lookYaw = math.pi + math.sin(now * 2.6) * 0.24
+				aiRig:PivotTo(CFrame.new(0, 4.0, -21.2) * CFrame.Angles(0, lookYaw, 0))
+			end
 		end
 	end
 end

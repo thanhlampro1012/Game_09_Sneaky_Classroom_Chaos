@@ -25,6 +25,16 @@ for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 	VALID_UPGRADE_IDS[upg.id] = true
 end
 
+local VALID_DESK_SKIN_IDS: { [string]: boolean } = {}
+for _, skin in ipairs(GameConfig.DESK_SKINS) do
+	VALID_DESK_SKIN_IDS[skin.id] = true
+end
+
+local VALID_EMOTE_IDS: { [string]: boolean } = {}
+for _, em in ipairs(GameConfig.CLASSROOM_EMOTES) do
+	VALID_EMOTE_IDS[em.id] = true
+end
+
 function SecurityGuard.isFiniteNumber(val: unknown): boolean
 	if type(val) ~= "number" then
 		return false
@@ -67,7 +77,7 @@ function SecurityGuard.checkRateLimit(player: Player, channel: string, minCooldo
 		end
 	end
 	for clearIdx = #timestamps, writeIdx, -1 do
-		timestamps[clearIdx] = nil
+		table.remove(timestamps, clearIdx)
 	end
 
 	if #timestamps >= maxPerSec then
@@ -115,6 +125,36 @@ function SecurityGuard.isValidUpgradeId(raw: unknown): boolean
 		return false
 	end
 	return VALID_UPGRADE_IDS[raw :: string] == true
+end
+
+-- Xác thực chặt lệnh trên kênh ShopUpgradeEvent: nâng cấp F2P, skin bàn học (`skin:<id>`) hoặc lưu cài đặt (`pref:<key>:<0|1>`)
+function SecurityGuard.isValidShopOrPrefCommand(raw: unknown): boolean
+	if not SecurityGuard.isSafeShortString(raw, MAX_STRING_LEN) then
+		return false
+	end
+	local cmd = raw :: string
+	if VALID_UPGRADE_IDS[cmd] == true then
+		return true
+	end
+	if string.sub(cmd, 1, 5) == "skin:" then
+		local skinId = string.sub(cmd, 6)
+		return VALID_DESK_SKIN_IDS[skinId] == true
+	end
+	if string.sub(cmd, 1, 6) == "emote:" then
+		local emoteId = string.sub(cmd, 7)
+		return VALID_EMOTE_IDS[emoteId] == true
+	end
+	if string.sub(cmd, 1, 5) == "pref:" then
+		local rest = string.sub(cmd, 6)
+		local colonPos = string.find(rest, ":", 1, true)
+		if not colonPos then
+			return false
+		end
+		local prefKey = string.sub(rest, 1, colonPos - 1)
+		local prefVal = string.sub(rest, colonPos + 1)
+		return GameConfig.CLIENT_PREF_KEYS[prefKey] == true and (prefVal == "0" or prefVal == "1")
+	end
+	return false
 end
 
 function SecurityGuard.isValidMonetizationRequest(rawKind: unknown, rawKey: unknown): boolean

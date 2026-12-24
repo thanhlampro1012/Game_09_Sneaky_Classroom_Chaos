@@ -37,6 +37,19 @@ export type F2PUpgradeDef = {
 	description: string,
 }
 
+export type DeskSkinId = "classic_wood" | "pastel_candy" | "neon_gaming" | "golden_boss"
+
+export type DeskSkinDef = {
+	id: DeskSkinId,
+	name: string,
+	costCoins: number,
+	description: string,
+	topColor: Color3,
+	legColor: Color3,
+	topMaterial: Enum.Material,
+	accentColor: Color3?,
+}
+
 export type ActiveEvidenceState = {
 	evidenceId: EvidenceId,
 	deskIndex: number,
@@ -59,13 +72,26 @@ export type DeskOccupantState = {
 	roundChalkSaves: number,
 }
 
+export type SessionLock = {
+	jobId: string,
+	lockedAt: number,
+}
+
 export type PlayerSavedProfile = {
+	SchemaVersion: number,
+	SessionLock: SessionLock?,
+	ProcessedReceipts: { string },
 	PrankCoins: number,
 	TotalScore: number,
 	FriendsFramed: number,
 	TeacherCatches: number,
 	HallwaySaves: number,
 	OwnedUpgrades: { [string]: boolean },
+	OwnedDeskSkins: { [string]: boolean },
+	EquippedDeskSkin: string,
+	ClientPrefs: { [string]: boolean },
+	DailyStreak: number,
+	LastLoginDay: number,
 }
 
 export type LeaderboardEntry = {
@@ -98,13 +124,35 @@ export type ReceiptInfo = {
 	CurrencyType: Enum.CurrencyType,
 }
 
+export type ClassroomEventId = "none" | "double_coins" | "spicy_hotpot_rush" | "chalk_frenzy"
+
+export type ClassroomEventDef = {
+	id: ClassroomEventId,
+	name: string,
+	banner: string,
+}
+
+export type ClassroomEmoteId = "emote_haha" | "emote_help" | "emote_shh"
+
+export type ClassroomEmoteDef = {
+	id: ClassroomEmoteId,
+	buttonLabel: string,
+	calloutText: string,
+	color: Color3,
+}
+
 export type ClientStatePayload = {
 	roundTimeLeft: number,
 	intermissionLeft: number,
+	activeEventId: ClassroomEventId,
+	activeEventName: string,
+	activeEventLeft: number,
+	isNewPlayer: boolean,
 	teacherPhase: TeacherPhase,
 	teacherName: string,
 	isAiTeacher: boolean,
 	nextTeacherName: string,
+	hasTeacherTicket: boolean,
 	myRole: PlayerRole,
 	myDeskIndex: number,
 	myAction: PrankActionId,
@@ -118,6 +166,10 @@ export type ClientStatePayload = {
 	passableDeskIndices: { number },
 	ownedUpgrades: { [string]: boolean },
 	ownedGamepasses: { [string]: boolean },
+	ownedDeskSkins: { [string]: boolean },
+	equippedDeskSkin: string,
+	savedPrefs: { [string]: boolean },
+	dailyStreak: number,
 	earlyWarningActive: boolean,
 	teacherCountdownSec: number,
 	canTeacherTurn: boolean,

@@ -14,8 +14,10 @@ Trình kiểm định tự động toàn diện 10 hạng mục cho Game 09: L�
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import os
 import random
 import re
 import shutil
@@ -36,6 +38,7 @@ REQUIRED_FILES = [
     "STUDIO_COMMAND_BAR_BUILD_MAP.luau",
     "AGENTS.md",
     "MASTER_PROMPTS_5_PHA_ANTI_IDE.md",
+    "QA_RELEASE_CHECKLIST.md",
     "README.md",
     "Game_09_Sneaky_Classroom_Chaos_MVP.rbxlx",
     "Game_09_Sneaky_Classroom_Chaos_Package.rbxmx",
@@ -428,6 +431,8 @@ def check_static_hygiene_and_safety() -> None:
         raise AssertionError("CRITICAL: MonetizationService must NOT grant assetId <= 0 free in LIVE!")
     if "processedReceiptIds" not in mon_src:
         raise AssertionError("MonetizationService ProcessReceipt must deduplicate PurchaseId!")
+    if "refundFailedDevProduct" not in mon_src:
+        raise AssertionError("MonetizationService must refund failed real DevProduct receipts!")
 
     server_init = (PROJECT_ROOT / "src/server/init.server.luau").read_text(encoding="utf-8")
     for req_cleanup in (
@@ -445,6 +450,11 @@ def check_static_hygiene_and_safety() -> None:
     data_src = (PROJECT_ROOT / "src/server/DataProfileService.luau").read_text(encoding="utf-8")
     if "game:BindToClose" not in data_src or "UpdateAsync" not in data_src or "leaderstats" not in data_src:
         raise AssertionError("DataProfileService must use UpdateAsync, BindToClose and Roblox leaderstats!")
+    for req_ret in ("ClientPrefs", "OwnedDeskSkins", "tryClaimDailyLogin", "pendingPrefsByUser", "setEquippedDeskSkin", "SessionLock", "lockOwnedByUser", "isReady", "commitReceipt", "ProcessedReceipts"):
+        if req_ret not in data_src:
+            raise AssertionError(f"DataProfileService missing retention/pref/lock persistence: {req_ret}")
+    if "commitReceipt" not in mon_src:
+        raise AssertionError("MonetizationService must persist receipts via DataProfileService.commitReceipt!")
 
     round_src = (PROJECT_ROOT / "src/server/RoundAndEvidenceService.luau").read_text(encoding="utf-8")
     if "leftPodiumEarly" not in round_src or "applyTeacherPvPPhasePose" not in round_src:
@@ -456,11 +466,22 @@ def check_static_hygiene_and_safety() -> None:
     hud_src = (PROJECT_ROOT / "src/client/ClassroomHudController.luau").read_text(encoding="utf-8")
     if 'st.teacherPhase == "STUNNED_SLIP"' not in hud_src or "st.hallwayCooldowns" not in hud_src:
         raise AssertionError("ClassroomHudController must render dedicated STUNNED_SLIP state and live hallwayCooldowns!")
-    for req_opt in ("BtnPotatoMode", "Lighting.GlobalShadows", "disableParticles", "disableHighlights", "BtnReduceMotion", "FpsCounterChip", "ClassroomBgm"):
+    for req_opt in ("BtnPotatoMode", "Lighting.GlobalShadows", "disableParticles", "disableHighlights", "BtnReduceMotion", "FpsCounterChip", "ClassroomBgm", "OnboardingTipCard", "ActiveEventChip", "BtnAimPodium", "ClassroomEmoteBar", "RoundProgressFill", "hasTeacherTicket"):
         if req_opt not in hud_src:
-            raise AssertionError(f"ClassroomHudController missing low-end optimization/audio feature: {req_opt}")
-    if "INTERMISSION_DURATION_SEC" not in round_src:
-        raise AssertionError("RoundAndEvidenceService missing Intermission phase between rounds!")
+            raise AssertionError(f"ClassroomHudController missing feature: {req_opt}")
+    config_src = (PROJECT_ROOT / "src/shared/GameConfig.luau").read_text(encoding="utf-8")
+    teacher_src = (PROJECT_ROOT / "src/server/TeacherController.luau").read_text(encoding="utf-8")
+    if "CLASSROOM_EMOTES" not in config_src:
+        raise AssertionError("GameConfig missing CLASSROOM_EMOTES definition!")
+    if "setActiveEventVisual" not in teacher_src or "setActiveEventVisual" not in round_src:
+        raise AssertionError("TeacherController/RoundAndEvidenceService missing dynamic event atmosphere hook!")
+    if "updateWallClockHand" not in teacher_src or "hasPriorityTicket" not in teacher_src:
+        raise AssertionError("TeacherController missing 3D wall clock hand or UserId priority ticket check!")
+    impulse_src = (PROJECT_ROOT / "src/client/ClientImpulseHandler.luau").read_text(encoding="utf-8")
+    if "setDeskMotionState" not in impulse_src or "aimCameraAtPodium" not in impulse_src or "cancelRagdollRecovery" not in impulse_src:
+        raise AssertionError("ClientImpulseHandler missing procedural desk motion, hallway aim assist, or cancelRagdollRecovery!")
+    if "INTERMISSION_DURATION_SEC" not in round_src or "applyDeskSkinVisual" not in round_src or "CLASSROOM_EVENTS" not in round_src:
+        raise AssertionError("RoundAndEvidenceService missing Intermission, 3D Desk Skins, or Random Classroom Events!")
 
     print("[PASS] 7/10 Static Hygiene verified (0 `any`, 0 Heartbeat yield/SetNetworkOwner, PvP podium/slip integrity, full Maid cleanup).")
 
@@ -535,15 +556,27 @@ def check_vip_bot_rebalance_and_fuzz_security() -> None:
     print(f"[PASS] 9/10 VIP Backrow Desk_16 neighbor guarantee ({len(neighbors)} bots <= 14.5 studs) & Sliding-Window Fuzz Test passed.")
 
 
-def check_external_toolchain() -> None:
-    selene_bin = shutil.which("selene")
-    rojo_bin = shutil.which("rojo")
+def _env() -> dict[str, str]:
+    e = os.environ.copy()
+    e["PATH"] = f"{Path.home() / '.rokit' / 'bin'}{os.pathsep}{e.get('PATH', '')}"
+    return e
+
+
+def strip_luau_block_comments(text: str) -> str:
+    return re.sub(r"--\[(=*)\[.*?\]\1\]", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+
+
+def check_external_toolchain(release_mode: bool = False) -> None:
+    env = _env()
+    selene_bin = shutil.which("selene", path=env["PATH"])
+    rojo_bin = shutil.which("rojo", path=env["PATH"])
     ran: list[str] = []
 
     if selene_bin:
         res = subprocess.run(
             [selene_bin, "src", "STUDIO_COMMAND_BAR_BUILD_MAP.luau"],
             cwd=PROJECT_ROOT,
+            env=env,
             capture_output=True,
             text=True,
             check=False,
@@ -551,6 +584,8 @@ def check_external_toolchain() -> None:
         if res.returncode != 0:
             raise AssertionError(f"Selene lint failed:\n{res.stdout}\n{res.stderr}")
         ran.append("selene (0 errors/0 warnings)")
+    elif release_mode:
+        raise AssertionError("RELEASE GATE BLOCKED: selene not found in PATH")
 
     if rojo_bin:
         tmp_dir = PROJECT_ROOT / "_temp"
@@ -560,6 +595,7 @@ def check_external_toolchain() -> None:
             res = subprocess.run(
                 [rojo_bin, "build", "default.project.json", "--output", str(out_path)],
                 cwd=PROJECT_ROOT,
+                env=env,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -574,12 +610,42 @@ def check_external_toolchain() -> None:
                 tmp_dir.rmdir()
             except OSError:
                 pass
+    elif release_mode:
+        raise AssertionError("RELEASE GATE BLOCKED: rojo not found in PATH")
 
     summary = ", ".join(ran) if ran else "skipped (selene/rojo not in PATH)"
     print(f"[PASS] 10/10 External Roblox Toolchain integration check passed ({summary}).")
 
+    lsp = env.get("LUAU_LSP_BIN")
+    if not (lsp and Path(lsp).exists()):
+        lsp = shutil.which("luau-lsp", path=env["PATH"])
+    defs = env.get("LUAU_DEFS")
+    if lsp and defs and Path(defs).exists():
+        res = subprocess.run(
+            [lsp, "analyze", "--platform=roblox", f"--definitions={defs}", "--sourcemap=sourcemap.json", "src"],
+            cwd=PROJECT_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        out = (res.stdout or "") + (res.stderr or "")
+        errs = [ln for ln in out.splitlines() if re.search(r"TypeError|SyntaxError|DeprecatedApi|UnknownGlobal|Sourcemap parsing failed", ln)]
+        if errs:
+            raise AssertionError("luau-lsp errors:\n" + "\n".join(errs[:40]))
+        print("[PASS] Extra: luau-lsp strict type check (0 errors, sourcemap synced)")
+    elif release_mode:
+        raise AssertionError("RELEASE GATE BLOCKED: luau-lsp/LUAU_DEFS not found")
+    else:
+        print("[SKIP] Extra: luau-lsp — chưa đặt LUAU_LSP_BIN/LUAU_DEFS")
+
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--release", action="store_true", help="Enforce LIVE release gate (6 real assetIds > 0 and DEV_FREE_TEST_IN_STUDIO = false)")
+    args = parser.parse_args()
+
     print("=== GAME 09: LỚP HỌC NHẤT QUỶ NHÌ MA — ANTI IDE + ROJO 7.4.4 VERIFICATION (10 CHECKS) ===")
     check_structure_and_prompts()
     check_strict_luau_syntax()
@@ -590,8 +656,22 @@ def main() -> None:
     check_static_hygiene_and_safety()
     check_three_way_map_geometry_parity()
     check_vip_bot_rebalance_and_fuzz_security()
-    check_external_toolchain()
-    print("=== ALL 10/10 CHECKS PASSED (100%) ===")
+    check_external_toolchain(release_mode=args.release)
+
+    mon_cfg = (PROJECT_ROOT / "src/shared/MonetizationConfig.luau").read_text(encoding="utf-8")
+    mon_code = "\n".join(line.split("--")[0] for line in strip_luau_block_comments(mon_cfg).splitlines())
+    zero_assets = len(re.findall(r"assetId\s*=\s*0\b", mon_code))
+    studio_free = "DEV_FREE_TEST_IN_STUDIO = true" in mon_code
+    if args.release:
+        if zero_assets != 0:
+            raise AssertionError(f"RELEASE GATE BLOCKED: {zero_assets} assetId entries are still 0 in MonetizationConfig.luau")
+        if studio_free:
+            raise AssertionError("RELEASE GATE BLOCKED: DEV_FREE_TEST_IN_STUDIO must be false for LIVE publish")
+        print("[PASS] 11/11 LIVE Release Gate verified")
+        print("=== ALL 11/11 RELEASE CHECKS PASSED (100%) ===")
+    else:
+        print(f"[INFO] Release readiness: {zero_assets} unconfigured assetIds, DEV_FREE_TEST_IN_STUDIO={studio_free} (run --release before LIVE publish)")
+        print("=== ALL 10/10 CHECKS PASSED (100%) ===")
 
 
 if __name__ == "__main__":

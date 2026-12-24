@@ -28,6 +28,8 @@ export type ClientRemotes = {
 	stateSync: RemoteEvent,
 	toastNotify: RemoteEvent,
 	onReduceMotionChanged: ((boolean) -> ())?,
+	onMotionStateChanged: ((string, string, boolean, boolean, string, boolean) -> ())?,
+	onAimPodiumRequested: (() -> ())?,
 }
 
 type PerfSettings = {
@@ -280,6 +282,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local sfxEarlyWarn = makeLocalSfx("SfxEarlyWarn", "rbxassetid://12222084", 0.48, 1.45)
 	local sfxBombReceived = makeLocalSfx("SfxBombReceived", "rbxassetid://12222152", 0.52, 1.25)
 	local sfxTapConfirm = makeLocalSfx("SfxTapConfirm", "rbxassetid://12222084", 0.28, 1.85)
+	local sfxMissionDone = makeLocalSfx("SfxMissionDone", "rbxassetid://12221967", 0.36, 1.35)
 
 	local bgmSound = makeLocalSfx("ClassroomBgm", "rbxassetid://1837879082", 0.14, 1.0)
 	bgmSound.Looped = true
@@ -290,6 +293,31 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local function playSfxIfEnabled(snd: Sound)
 		if settings.sfxEnabled then
 			SoundService:PlayLocalSound(snd)
+		end
+	end
+
+	local function syncDynamicBgm(st: ClientStatePayload?)
+		if not settings.bgmEnabled then
+			bgmSound.Volume = 0
+			return
+		end
+		if not st then
+			bgmSound.Volume = 0.14
+			bgmSound.PlaybackSpeed = 1.0
+			return
+		end
+		if st.intermissionLeft > 0 then
+			bgmSound.Volume = 0.10
+			bgmSound.PlaybackSpeed = 0.94
+		elseif st.myRole == "StudentInClass" and (st.earlyWarningActive or st.teacherPhase == "SCANNING_CLASS") then
+			bgmSound.Volume = 0.08
+			bgmSound.PlaybackSpeed = 1.05
+		elseif st.activeEventId ~= "none" then
+			bgmSound.Volume = 0.17
+			bgmSound.PlaybackSpeed = 1.08
+		else
+			bgmSound.Volume = 0.14
+			bgmSound.PlaybackSpeed = 1.0
 		end
 	end
 
@@ -345,13 +373,23 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			end
 		end
 
-		-- Tắt ngay mọi âm thanh thế giới đang phát nếu người chơi vừa mute SFX
-		if not settings.sfxEnabled then
-			for _, child in ipairs(Workspace:GetChildren()) do
-				if child.Name == "DetachedSoundAnchor" then
-					local snd = child:FindFirstChildOfClass("Sound")
-					if snd then
-						snd.Volume = 0
+		-- Tắt/bật cả hạt bụi phấn ChalkDustAnchor đang tồn tại ngoài ClassroomMap & tắt SFX thế giới khi mute
+		for _, child in ipairs(Workspace:GetChildren()) do
+			if child.Name == "DetachedSoundAnchor" and not settings.sfxEnabled then
+				local snd = child:FindFirstChildOfClass("Sound")
+				if snd then
+					snd.Volume = 0
+				end
+			elseif child.Name == "ChalkDustAnchor" then
+				for _, em in ipairs(child:GetDescendants()) do
+					if em:IsA("ParticleEmitter") then
+						em.Enabled = not settings.disableParticles
+						em.Transparency = if settings.disableParticles
+							then NumberSequence.new(1)
+							else NumberSequence.new({
+								NumberSequenceKeypoint.new(0, 0.15),
+								NumberSequenceKeypoint.new(1, 1.0),
+							})
 					end
 				end
 			end
@@ -365,13 +403,18 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			remotes.onReduceMotionChanged(settings.reduceMotion)
 		end
 
-		bgmSound.Volume = if settings.bgmEnabled then 0.14 else 0
-		if settings.bgmEnabled and not bgmSound.IsPlaying then
-			pcall(function()
-				bgmSound:Play()
-			end)
-		elseif not settings.bgmEnabled and bgmSound.IsPlaying then
-			bgmSound:Pause()
+		if settings.bgmEnabled then
+			syncDynamicBgm(latestState)
+			if not bgmSound.IsPlaying then
+				pcall(function()
+					bgmSound:Play()
+				end)
+			end
+		else
+			bgmSound.Volume = 0
+			if bgmSound.IsPlaying then
+				bgmSound:Pause()
+			end
 		end
 	end
 
@@ -397,6 +440,10 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 				inst.LocalTransparencyModifier = 1
 				return
 			end
+		end
+		if settings.hideDecorProps and inst:IsA("SurfaceGui") and inst.Name == "HonorBoardGui" then
+			inst.Enabled = false
+			return
 		end
 		if (settings.disableShadows or settings.hideDecorProps) and inst:IsA("PointLight") then
 			if inst.Name == "ClassroomWarmLight" then
@@ -459,8 +506,8 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 
 	local roundInfoLabel = Instance.new("TextLabel")
 	roundInfoLabel.Name = "RoundInfoLabel"
-	roundInfoLabel.Size = UDim2.new(1, -292, 1, -4)
-	roundInfoLabel.Position = UDim2.fromOffset(158, 2)
+	roundInfoLabel.Size = UDim2.new(1, -338, 1, -4)
+	roundInfoLabel.Position = UDim2.fromOffset(154, 2)
 	roundInfoLabel.BackgroundTransparency = 1
 	roundInfoLabel.Font = Enum.Font.GothamBold
 	roundInfoLabel.TextSize = 13
@@ -493,12 +540,28 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	openSettingsBtn.TextSize = 18
 
+	-- Thanh tiến độ tiết học mảnh gắn ngay đáy TopHudBar
+	local progressTrack = Instance.new("Frame")
+	progressTrack.Name = "RoundProgressTrack"
+	progressTrack.Size = UDim2.new(1, -24, 0, 3)
+	progressTrack.Position = UDim2.new(0, 12, 1, -3)
+	progressTrack.BackgroundColor3 = Color3.fromRGB(51, 65, 85)
+	progressTrack.BorderSizePixel = 0
+	progressTrack.Parent = topBar
+
+	local progressFill = Instance.new("Frame")
+	progressFill.Name = "RoundProgressFill"
+	progressFill.Size = UDim2.fromScale(1, 1)
+	progressFill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+	progressFill.BorderSizePixel = 0
+	progressFill.Parent = progressTrack
+
 	-- Chip đếm FPS thực tế (chỉ hiện khi bật trong Cài Đặt Máy Yếu)
 	local fpsChip = Instance.new("TextLabel")
 	fpsChip.Name = "FpsCounterChip"
 	fpsChip.Size = UDim2.fromOffset(96, 28)
 	fpsChip.AnchorPoint = Vector2.new(0, 1)
-	fpsChip.Position = UDim2.new(0, 10, 1, -18)
+	fpsChip.Position = UDim2.new(0, if UserInputService.TouchEnabled then 154 else 10, 1, -18)
 	fpsChip.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
 	fpsChip.BackgroundTransparency = 0.2
 	fpsChip.Font = Enum.Font.GothamBlack
@@ -557,12 +620,85 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	missionChip.Font = Enum.Font.GothamBold
 	missionChip.TextSize = 11
 	missionChip.TextXAlignment = Enum.TextXAlignment.Left
+	missionChip.TextTruncate = Enum.TextTruncate.AtEnd
 	missionChip.Visible = false
 	missionChip.Parent = screenGui
 	styleCornerAndStroke(missionChip, 8, Color3.fromRGB(234, 179, 8))
 	local mPad = Instance.new("UIPadding")
 	mPad.PaddingLeft = UDim.new(0, 8)
+	mPad.PaddingRight = UDim.new(0, 6)
 	mPad.Parent = missionChip
+
+	-- Thẻ Sự Kiện Đột Biến Giữa Tiết (15 giây)
+	local eventChip = Instance.new("TextLabel")
+	eventChip.Name = "ActiveEventChip"
+	eventChip.Size = UDim2.fromOffset(264, 28)
+	eventChip.Position = UDim2.fromOffset(10, 102)
+	eventChip.BackgroundColor3 = Color3.fromRGB(124, 45, 18)
+	eventChip.BackgroundTransparency = 0.1
+	eventChip.TextColor3 = Color3.fromRGB(254, 240, 138)
+	eventChip.Font = Enum.Font.GothamBlack
+	eventChip.TextSize = 11
+	eventChip.TextScaled = true
+	eventChip.TextXAlignment = Enum.TextXAlignment.Left
+	eventChip.Visible = false
+	eventChip.Parent = screenGui
+	styleCornerAndStroke(eventChip, 8, Color3.fromRGB(251, 146, 60))
+	local evSizeCap = Instance.new("UITextSizeConstraint")
+	evSizeCap.MinTextSize = 9
+	evSizeCap.MaxTextSize = 11
+	evSizeCap.Parent = eventChip
+	local evPad = Instance.new("UIPadding")
+	evPad.PaddingLeft = UDim.new(0, 8)
+	evPad.PaddingRight = UDim.new(0, 6)
+	evPad.Parent = eventChip
+
+	-- Thẻ Hướng Dẫn Nhập Môn 3 Bước cho Người Chơi Mới (tự nâng tránh phím ảo Touch & tự tắt khi làm quen/bấm Đã hiểu)
+	local onboardingDismissed = false
+	local onboardingDidPrank = false
+	local onboardingDidHide = false
+
+	local onboardingCard = Instance.new("Frame")
+	onboardingCard.Name = "OnboardingTipCard"
+	onboardingCard.Size = UDim2.fromOffset(278, 76)
+	onboardingCard.AnchorPoint = Vector2.new(0, 1)
+	onboardingCard.Position = UDim2.new(0, 10, 1, if UserInputService.TouchEnabled then -148 else -54)
+	onboardingCard.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+	onboardingCard.BackgroundTransparency = 0.1
+	onboardingCard.Visible = false
+	onboardingCard.Parent = screenGui
+	styleCornerAndStroke(onboardingCard, 12, Color3.fromRGB(56, 189, 248))
+
+	local onboardingScale = Instance.new("UIScale")
+	onboardingScale.Scale = 1.0
+	onboardingScale.Parent = onboardingCard
+
+	local onboardingText = Instance.new("TextLabel")
+	onboardingText.Name = "TipText"
+	onboardingText.Size = UDim2.new(1, -68, 1, -12)
+	onboardingText.Position = UDim2.fromOffset(10, 6)
+	onboardingText.BackgroundTransparency = 1
+	onboardingText.Font = Enum.Font.GothamBold
+	onboardingText.TextSize = 12
+	onboardingText.TextWrapped = true
+	onboardingText.TextXAlignment = Enum.TextXAlignment.Left
+	onboardingText.TextColor3 = Color3.fromRGB(224, 242, 254)
+	onboardingText.Text = "👋 Bước 1/3: Bấm 🍗 Đùi Gà hoặc 🍲 Lẩu góc dưới phải để ăn vụng kiếm Xu!"
+	onboardingText.Parent = onboardingCard
+
+	local onboardingCloseBtn = makeTouchButton(
+		"BtnDismissOnboarding",
+		"Đã\nhiểu",
+		UDim2.fromOffset(52, 56),
+		UDim2.new(1, -58, 0, 10),
+		Color3.fromRGB(30, 64, 175),
+		onboardingCard
+	)
+	onboardingCloseBtn.TextSize = 11
+	onboardingCloseBtn.Activated:Connect(function()
+		onboardingDismissed = true
+		onboardingCard.Visible = false
+	end)
 
 	-- 2. Băng cảnh báo lớn giữa màn hình nháy đỏ-vàng trong cửa sổ 0.60s
 	local warningBanner = Instance.new("TextLabel")
@@ -657,6 +793,58 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	clusterScale.Scale = 1.0
 	clusterScale.Parent = actionCluster
 
+	-- Thanh Biểu Cảm / Quick-Chat 1 chạm gọn trên đầu cụm nút (không chạm BtnAimPodium, tổng rộng <= 388px)
+	local emoteBar = Instance.new("Frame")
+	emoteBar.Name = "ClassroomEmoteBar"
+	emoteBar.Size = UDim2.fromOffset(208, MIN_TOUCH_HEIGHT)
+	emoteBar.AnchorPoint = Vector2.new(0, 1)
+	emoteBar.Position = UDim2.new(0, 0, 0, -6)
+	emoteBar.BackgroundTransparency = 1
+	emoteBar.Parent = actionCluster
+
+	local emoteButtons: { TextButton } = {}
+	local emoteCooldownToken = 0
+	local lastEmoteSentClock = -10.0
+
+	for idx, em in ipairs(GameConfig.CLASSROOM_EMOTES) do
+		local eBtn = makeTouchButton(
+			"BtnEmote_" .. em.id,
+			em.buttonLabel,
+			UDim2.fromOffset(66, MIN_TOUCH_HEIGHT),
+			UDim2.fromOffset((idx - 1) * 71, 0),
+			Color3.fromRGB(30, 41, 59),
+			emoteBar
+		)
+		eBtn.TextSize = 11
+		eBtn.Activated:Connect(function()
+			local now = os.clock()
+			if (now - lastEmoteSentClock) < GameConfig.EMOTE_COOLDOWN_SEC then
+				return
+			end
+			lastEmoteSentClock = now
+			emoteCooldownToken += 1
+			local myTok = emoteCooldownToken
+			playSfxIfEnabled(sfxTapConfirm)
+			remotes.shopUpgrade:FireServer("emote:" .. em.id)
+			for _, b in ipairs(emoteButtons) do
+				b.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+				b.TextTransparency = 0.45
+			end
+			task.delay(GameConfig.EMOTE_COOLDOWN_SEC, function()
+				if emoteCooldownToken ~= myTok then
+					return
+				end
+				for _, b in ipairs(emoteButtons) do
+					if b.Parent then
+						b.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+						b.TextTransparency = 0
+					end
+				end
+			end)
+		end)
+		table.insert(emoteButtons, eBtn)
+	end
+
 	local bannerScale = Instance.new("UIScale")
 	bannerScale.Scale = 1.0
 	bannerScale.Parent = warningBanner
@@ -681,13 +869,17 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			return
 		end
 		local vw = cam.ViewportSize.X
-		local scale = if vw < 412 then math.clamp(vw / 412, 0.78, 1.0) else 1.0
+		local vh = cam.ViewportSize.Y
+		local widthScale = if vw < 412 then math.clamp(vw / 412, 0.78, 1.0) else 1.0
+		local heightScale = if vh < 500 then math.clamp(vh / 500, 0.68, 1.0) else 1.0
+		local scale = math.min(widthScale, heightScale)
 		clusterScale.Scale = scale
 		bannerScale.Scale = scale
 		toastScale.Scale = scale
 		summaryScale.Scale = scale
 		shopScale.Scale = scale
 		settingsScale.Scale = scale
+		onboardingScale.Scale = scale
 
 		-- Co gọn TopHudBar trên điện thoại hẹp để giữ cả nút Shop, nút Cài Đặt Máy Yếu & RoundInfoLabel rõ nét
 		if vw < 520 then
@@ -707,7 +899,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			openShopBtn.Text = "🛒 Đạo Cụ" .. keyTag("B")
 			roundInfoLabel.Position = UDim2.fromOffset(154, 2)
 			roundInfoLabel.Size = UDim2.new(1, -338, 1, -4)
-			top3Frame.Visible = true
+			top3Frame.Visible = not (vw < 940 and warningBanner.Visible)
 		end
 	end
 
@@ -848,6 +1040,23 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		remotes.monetizeRequest:FireServer("devproduct", "instant_hallway_pardon")
 	end)
 
+	local btnAimPodium = makeTouchButton(
+		"BtnAimPodium",
+		"🎯 Ngắm Bục Giảng" .. keyTag("R"),
+		UDim2.fromOffset(172, MIN_TOUCH_HEIGHT),
+		UDim2.new(1, 0, 0, -6),
+		Color3.fromRGB(14, 116, 144),
+		hallwayGroup
+	)
+	btnAimPodium.AnchorPoint = Vector2.new(1, 1)
+	btnAimPodium.TextSize = 12
+	btnAimPodium.Activated:Connect(function()
+		playSfxIfEnabled(sfxTapConfirm)
+		if remotes.onAimPodiumRequested then
+			remotes.onAimPodiumRequested()
+		end
+	end)
+
 	local hallwayHint = Instance.new("TextLabel")
 	hallwayHint.Size = UDim2.new(1, -16, 0, 38)
 	hallwayHint.Position = UDim2.fromOffset(8, 120)
@@ -900,6 +1109,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	shopModal.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	shopModal.ScrollBarThickness = 6
 	shopModal.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
+	shopModal.ZIndex = 20
 	shopModal.Visible = false
 	shopModal.Parent = screenGui
 	shopScale.Parent = shopModal
@@ -927,6 +1137,17 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		shopModal.Visible = false
 	end)
 
+	local dailyStreakBanner = Instance.new("TextLabel")
+	dailyStreakBanner.Name = "DailyStreakBanner"
+	dailyStreakBanner.Size = UDim2.fromOffset(352, 34)
+	dailyStreakBanner.BackgroundColor3 = Color3.fromRGB(30, 41, 59)
+	dailyStreakBanner.TextColor3 = Color3.fromRGB(253, 224, 71)
+	dailyStreakBanner.Font = Enum.Font.GothamBlack
+	dailyStreakBanner.TextSize = 12
+	dailyStreakBanner.Text = "📅 Điểm Danh Hàng Ngày: Ngày 1/7 (+40 Xu)"
+	dailyStreakBanner.Parent = shopModal
+	styleCornerAndStroke(dailyStreakBanner, 8, Color3.fromRGB(234, 179, 8))
+
 	local upgradeButtonsById: { [string]: TextButton } = {}
 	for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 		local uBtn = makeTouchButton(
@@ -942,6 +1163,24 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			remotes.shopUpgrade:FireServer(upg.id)
 		end)
 		upgradeButtonsById[upg.id] = uBtn
+	end
+
+	-- 4 Skin Bàn Học 3D mở khóa bằng Xu Quậy Phá (Retention dài hạn)
+	local deskSkinButtonsById: { [string]: TextButton } = {}
+	for _, skin in ipairs(GameConfig.DESK_SKINS) do
+		local sBtn = makeTouchButton(
+			"Skin_" .. skin.id,
+			string.format("%s — %d Xu\n%s", skin.name, skin.costCoins, skin.description),
+			UDim2.fromOffset(352, 56),
+			UDim2.fromOffset(0, 0),
+			Color3.fromRGB(15, 118, 110),
+			shopModal
+		)
+		sBtn.TextSize = 12
+		sBtn.Activated:Connect(function()
+			remotes.shopUpgrade:FireServer("skin:" .. skin.id)
+		end)
+		deskSkinButtonsById[skin.id] = sBtn
 	end
 
 	local gamepassButtonsByKey: { [string]: TextButton } = {}
@@ -989,6 +1228,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	settingsModal.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	settingsModal.ScrollBarThickness = 6
 	settingsModal.BackgroundColor3 = Color3.fromRGB(20, 24, 38)
+	settingsModal.ZIndex = 20
 	settingsModal.Visible = false
 	settingsModal.Parent = screenGui
 	settingsScale.Parent = settingsModal
@@ -1019,19 +1259,26 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		settingsModal.Visible = not settingsModal.Visible
 		if settingsModal.Visible then
 			shopModal.Visible = false
+			summaryCard.Visible = false
+			onboardingCard.Visible = false
 		end
 	end)
 	openShopBtn.Activated:Connect(function()
 		shopModal.Visible = not shopModal.Visible
 		if shopModal.Visible then
 			settingsModal.Visible = false
+			summaryCard.Visible = false
+			onboardingCard.Visible = false
 		end
 	end)
 
 	local refreshSettingsButtons: () -> ()
+	local lastLocalPrefChangeClock = -10.0
+	local lastServerPrefsSig = ""
 
 	local function makeSettingToggle(
 		name: string,
+		prefKey: string,
 		getState: () -> boolean,
 		onToggle: () -> (),
 		labelOn: string,
@@ -1054,8 +1301,11 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		end
 		btn.Activated:Connect(function()
 			onToggle()
+			lastLocalPrefChangeClock = os.clock()
 			applyLowEndOptimizations()
 			refreshSettingsButtons()
+			local newVal = if getState() then "1" else "0"
+			remotes.shopUpgrade:FireServer("pref:" .. prefKey .. ":" .. newVal)
 		end)
 		return btn, updateVisual
 	end
@@ -1063,18 +1313,20 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local updaters: { () -> () } = {}
 	local function addToggle(
 		name: string,
+		prefKey: string,
 		getState: () -> boolean,
 		onToggle: () -> (),
 		labelOn: string,
 		labelOff: string,
 		activeColor: Color3
 	)
-		local _btn, upd = makeSettingToggle(name, getState, onToggle, labelOn, labelOff, activeColor)
+		local _btn, upd = makeSettingToggle(name, prefKey, getState, onToggle, labelOn, labelOff, activeColor)
 		table.insert(updaters, upd)
 	end
 
 	addToggle(
 		"BtnPotatoMode",
+		"potatoMode",
 		function()
 			return settings.potatoMode
 		end,
@@ -1093,6 +1345,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnDisableShadows",
+		"disableShadows",
 		function()
 			return settings.disableShadows
 		end,
@@ -1105,6 +1358,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnHideDecor",
+		"hideDecorProps",
 		function()
 			return settings.hideDecorProps
 		end,
@@ -1117,6 +1371,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnDisableParticles",
+		"disableParticles",
 		function()
 			return settings.disableParticles
 		end,
@@ -1129,6 +1384,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnDisableHighlights",
+		"disableHighlights",
 		function()
 			return settings.disableHighlights
 		end,
@@ -1141,6 +1397,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnReduceMotion",
+		"reduceMotion",
 		function()
 			return settings.reduceMotion
 		end,
@@ -1153,6 +1410,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnToggleSfx",
+		"sfxEnabled",
 		function()
 			return settings.sfxEnabled
 		end,
@@ -1165,6 +1423,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnToggleBgm",
+		"bgmEnabled",
 		function()
 			return settings.bgmEnabled
 		end,
@@ -1177,6 +1436,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	)
 	addToggle(
 		"BtnShowFps",
+		"showFps",
 		function()
 			return settings.showFps
 		end,
@@ -1225,7 +1485,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 					flashDeskTapConfirm(idxNum, Color3.fromRGB(239, 68, 68))
 					playSfxIfEnabled(sfxTapConfirm)
 					remotes.teacherInspect:FireServer(idxNum)
-				elseif st.myRole == "StudentInClass" and st.evidenceDeskIndex == st.myDeskIndex then
+				elseif st.myRole == "StudentInClass" and st.evidenceDeskIndex == st.myDeskIndex and idxNum ~= st.myDeskIndex then
 					flashDeskTapConfirm(idxNum, Color3.fromRGB(251, 146, 60))
 					playSfxIfEnabled(sfxTapConfirm)
 					remotes.passEvidence:FireServer(idxNum)
@@ -1292,26 +1552,39 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			return
 		end
 		local st = latestState
-		if input.KeyCode == Enum.KeyCode.B then
+		local modalOpen = shopModal.Visible or settingsModal.Visible
+		if input.KeyCode == Enum.KeyCode.Escape then
+			if modalOpen then
+				shopModal.Visible = false
+				settingsModal.Visible = false
+			end
+		elseif input.KeyCode == Enum.KeyCode.B then
 			shopModal.Visible = not shopModal.Visible
 			if shopModal.Visible then
 				settingsModal.Visible = false
+				summaryCard.Visible = false
+				onboardingCard.Visible = false
 			end
 		elseif input.KeyCode == Enum.KeyCode.E then
-			if st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
+			if not modalOpen and st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
 				remotes.prankAction:FireServer("act_innocent")
 			end
 		elseif input.KeyCode == Enum.KeyCode.F then
-			if st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
+			if not modalOpen and st and st.intermissionLeft <= 0 and st.myRole == "StudentInClass" then
 				remotes.passEvidence:FireServer(0)
 			end
 		elseif input.KeyCode == Enum.KeyCode.Q then
-			if st and st.intermissionLeft <= 0 then
+			if not modalOpen and st and st.intermissionLeft <= 0 then
 				if st.myRole == "HallwayPenalty" then
 					remotes.hallwayAction:FireServer("toss_chalk")
 				elseif st.myRole == "TeacherPvP" then
 					remotes.teacherInspect:FireServer(0)
 				end
+			end
+		elseif input.KeyCode == Enum.KeyCode.R then
+			if not modalOpen and st and st.intermissionLeft <= 0 and st.myRole == "HallwayPenalty" and remotes.onAimPodiumRequested then
+				playSfxIfEnabled(sfxTapConfirm)
+				remotes.onAimPodiumRequested()
 			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			raycastDeskAtScreenPos(input.Position.X, input.Position.Y)
@@ -1382,6 +1655,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local prevCoins: number? = nil
 	local prevEarlyWarning = false
 	local prevHoldingBomb = false
+	local prevMissionDone = false
 	local coinAnimToken = 0
 	local activeCoinBounceTween: Tween? = nil
 	local activeCoinDeltaTween: Tween? = nil
@@ -1406,36 +1680,38 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 				activeCoinDeltaTween:Cancel()
 			end
 
-			coinsLabel.TextSize = 20
-			activeCoinBounceTween = TweenService:Create(
-				coinsLabel,
-				TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-				{ TextSize = 16 }
-			)
-			if activeCoinBounceTween then
-				activeCoinBounceTween:Play()
-			end
+			if not settings.reduceMotion then
+				coinsLabel.TextSize = 20
+				activeCoinBounceTween = TweenService:Create(
+					coinsLabel,
+					TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+					{ TextSize = 16 }
+				)
+				if activeCoinBounceTween then
+					activeCoinBounceTween:Play()
+				end
 
-			coinDeltaLabel.Text = "+" .. tostring(delta) .. " Xu"
-			coinDeltaLabel.Position = UDim2.fromOffset(22, 42)
-			coinDeltaLabel.TextTransparency = 0
-			coinDeltaLabel.Visible = true
-			activeCoinDeltaTween = TweenService:Create(
-				coinDeltaLabel,
-				TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Position = UDim2.fromOffset(22, 22), TextTransparency = 1 }
-			)
-			if activeCoinDeltaTween then
-				activeCoinDeltaTween:Play()
+				coinDeltaLabel.Text = "+" .. tostring(delta) .. " Xu"
+				coinDeltaLabel.Position = UDim2.fromOffset(22, 42)
+				coinDeltaLabel.TextTransparency = 0
+				coinDeltaLabel.Visible = true
+				activeCoinDeltaTween = TweenService:Create(
+					coinDeltaLabel,
+					TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Position = UDim2.fromOffset(22, 22), TextTransparency = 1 }
+				)
+				if activeCoinDeltaTween then
+					activeCoinDeltaTween:Play()
+				end
+
+				task.delay(0.78, function()
+					if coinAnimToken == myAnim and coinDeltaLabel.Parent then
+						coinDeltaLabel.Visible = false
+					end
+				end)
 			end
 
 			playSfxIfEnabled(sfxCoin)
-
-			task.delay(0.78, function()
-				if coinAnimToken == myAnim and coinDeltaLabel.Parent then
-					coinDeltaLabel.Visible = false
-				end
-			end)
 		end
 		prevCoins = st.myCoins
 
@@ -1447,6 +1723,29 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			st.teacherName,
 			st.nextTeacherName
 		)
+
+		-- Cập nhật thanh tiến độ tiết học mảnh dưới đáy TopHudBar
+		if st.intermissionLeft > 0 then
+			local interFrac = math.clamp(st.intermissionLeft / GameConfig.INTERMISSION_DURATION_SEC, 0, 1)
+			progressFill.Size = UDim2.fromScale(interFrac, 1)
+			progressFill.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
+		else
+			local roundFrac = math.clamp(st.roundTimeLeft / GameConfig.ROUND_DURATION_SEC, 0, 1)
+			progressFill.Size = UDim2.fromScale(roundFrac, 1)
+			if st.roundTimeLeft <= 10 then
+				progressFill.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+			elseif st.roundTimeLeft <= 30 then
+				progressFill.BackgroundColor3 = Color3.fromRGB(251, 146, 60)
+			else
+				progressFill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+			end
+		end
+
+		if st.missionDone and not prevMissionDone then
+			playSfxIfEnabled(sfxMissionDone)
+		end
+		prevMissionDone = st.missionDone
+		syncDynamicBgm(st)
 
 		-- Cập nhật bảng Top 3 Điểm Quậy trực tiếp
 		if type(st.topLeaderboard) == "table" and #st.topLeaderboard > 0 then
@@ -1477,6 +1776,9 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			if st.myRole == "TeacherPvP" then
 				ticketBtn.BackgroundColor3 = Color3.fromRGB(71, 85, 105)
 				ticketBtn.Text = "🛡️ Bạn đang làm Giám Thị hiệp này rồi!"
+			elseif st.hasTeacherTicket then
+				ticketBtn.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
+				ticketBtn.Text = "✅ Bạn đã giữ Vé Giám Thị hiệp kế tiếp!"
 			else
 				ticketBtn.BackgroundColor3 = Color3.fromRGB(109, 40, 217)
 				ticketBtn.Text = string.format("%s (%d R$)\n%s", dp.name, dp.priceRobux, dp.description)
@@ -1498,7 +1800,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			or st.earlyWarningActive
 			or st.teacherPhase == "SCANNING_CLASS"
 			or st.teacherPhase == "STUNNED_SLIP"
-		local narrowWithBanner = (vwNow < 880 and bannerActive)
+		local narrowWithBanner = (vwNow < 940 and bannerActive)
 		if type(st.missionText) == "string" and #st.missionText > 0 and not narrowWithBanner then
 			missionChip.Visible = true
 			missionChip.Position = UDim2.fromOffset(10, if mirrorBadge.Visible then 102 else 68)
@@ -1517,12 +1819,58 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		if narrowWithBanner then
 			mirrorBadge.Visible = false
 			top3Frame.Visible = false
-		elseif vwNow >= 520 then
-			top3Frame.Visible = true
+			eventChip.Visible = false
+		else
+			if vwNow >= 520 then
+				top3Frame.Visible = true
+			end
+			if type(st.activeEventName) == "string" and #st.activeEventName > 0 and st.activeEventLeft > 0 then
+				local evY = 68
+				if mirrorBadge.Visible then
+					evY += 34
+				end
+				if missionChip.Visible then
+					evY += 34
+				end
+				eventChip.Position = UDim2.fromOffset(10, evY)
+				eventChip.Text = string.format("%s (%ds)", st.activeEventName, st.activeEventLeft)
+				eventChip.Visible = true
+			else
+				eventChip.Visible = false
+			end
 		end
 
-		-- Hiển thị Bảng Vinh Danh Cuối Tiết Học
-		if st.roundSummary ~= nil then
+		-- Hướng dẫn nhập môn tương tác 3 bước cho người chơi mới (không che nút Mobile/Modal)
+		if st.myAction ~= "act_innocent" then
+			onboardingDidPrank = true
+		elseif onboardingDidPrank and (st.earlyWarningActive or st.teacherPhase == "SCANNING_CLASS") then
+			onboardingDidHide = true
+		end
+
+		local canShowOnboarding = st.isNewPlayer
+			and not onboardingDismissed
+			and st.myRole == "StudentInClass"
+			and st.intermissionLeft <= 0
+			and not shopModal.Visible
+			and not settingsModal.Visible
+			and vwNow >= 700
+		if canShowOnboarding then
+			onboardingCard.Visible = true
+			if st.myDeskIndex > 0 and st.evidenceDeskIndex == st.myDeskIndex then
+				onboardingText.Text = "🔥 Bước 3/3: Dính Tang Vật Nóng! Bấm nút 🔥 HẤT ĐỔ TỘI hoặc chạm bàn bạn bên cạnh!"
+			elseif not onboardingDidPrank then
+				onboardingText.Text = "👋 Bước 1/3: Bấm 🍗 Đùi Gà hoặc 🍲 Lẩu góc dưới phải để lén ăn vụng kiếm Xu!"
+			elseif not onboardingDidHide then
+				onboardingText.Text = "⚠️ Bước 2/3: Canh lúc thấy cảnh báo đỏ-vàng, bấm ngay 📖 NGỒI NGOAN để trốn Thầy!"
+			else
+				onboardingText.Text = "🔥 Bước 3/3: Khi bàn dính Tang Vật Nóng, nhớ bấm 🔥 HẤT ĐỔ TỘI sang bàn bên cạnh!"
+			end
+		else
+			onboardingCard.Visible = false
+		end
+
+		-- Hiển thị Bảng Vinh Danh Cuối Tiết Học (tự ẩn khi đang mở Shop/Cài Đặt tránh đè hộp thoại)
+		if st.roundSummary ~= nil and not shopModal.Visible and not settingsModal.Visible then
 			local sum = st.roundSummary
 			summaryCard.Visible = true
 			summaryTitle.Text = string.format("🏁 TỔNG KẾT TIẾT %d — VINH DANH LỚP QUẬY", sum.roundNumber)
@@ -1543,12 +1891,64 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 				else Color3.fromRGB(51, 65, 85)
 		end
 
+		-- Tự đồng bộ cài đặt máy yếu & âm thanh đã lưu từ DataStore (không đè nếu người chơi vừa bấm trong 1.5s)
+		if type(st.savedPrefs) == "table" then
+			local sp = st.savedPrefs
+			local sig = string.format(
+				"%s%s%s%s%s%s%s%s",
+				if sp.disableShadows == true then "1" else "0",
+				if sp.hideDecorProps == true then "1" else "0",
+				if sp.disableParticles == true then "1" else "0",
+				if sp.disableHighlights == true then "1" else "0",
+				if sp.reduceMotion == true then "1" else "0",
+				if sp.sfxEnabled == false then "0" else "1",
+				if sp.bgmEnabled == false then "0" else "1",
+				if sp.showFps == true then "1" else "0"
+			)
+			if sig ~= lastServerPrefsSig and (os.clock() - lastLocalPrefChangeClock) > 1.5 then
+				lastServerPrefsSig = sig
+				settings.disableShadows = (sp.disableShadows == true)
+				settings.hideDecorProps = (sp.hideDecorProps == true)
+				settings.disableParticles = (sp.disableParticles == true)
+				settings.disableHighlights = (sp.disableHighlights == true)
+				settings.reduceMotion = (sp.reduceMotion == true)
+				settings.sfxEnabled = (sp.sfxEnabled ~= false)
+				settings.bgmEnabled = (sp.bgmEnabled ~= false)
+				settings.showFps = (sp.showFps == true)
+				fpsChip.Visible = settings.showFps
+				applyLowEndOptimizations()
+				refreshSettingsButtons()
+			end
+		end
+
 		for _, upg in ipairs(GameConfig.F2P_UPGRADES) do
 			local uBtn = upgradeButtonsById[upg.id]
 			if uBtn then
 				if st.ownedUpgrades[upg.id] == true then
 					uBtn.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
 					uBtn.Text = "✅ ĐÃ SỞ HỮU: " .. upg.name
+				end
+			end
+		end
+
+		if type(st.dailyStreak) == "number" and st.dailyStreak > 0 then
+			local nextBonus = 25 + math.min(7, st.dailyStreak) * 15
+			dailyStreakBanner.Text = string.format("📅 Chuỗi Điểm Danh: Ngày %d/7 (+%d Xu/ngày!)", st.dailyStreak, nextBonus)
+		end
+
+		for _, skin in ipairs(GameConfig.DESK_SKINS) do
+			local sBtn = deskSkinButtonsById[skin.id]
+			if sBtn then
+				local owned = (skin.costCoins == 0) or (type(st.ownedDeskSkins) == "table" and st.ownedDeskSkins[skin.id] == true)
+				if st.equippedDeskSkin == skin.id then
+					sBtn.BackgroundColor3 = Color3.fromRGB(21, 128, 61)
+					sBtn.Text = "👑 ĐANG TRANG BỊ: " .. skin.name
+				elseif owned then
+					sBtn.BackgroundColor3 = Color3.fromRGB(14, 116, 144)
+					sBtn.Text = "🪑 Bấm để trang bị: " .. skin.name
+				else
+					sBtn.BackgroundColor3 = Color3.fromRGB(15, 118, 110)
+					sBtn.Text = string.format("%s — %d Xu\n%s", skin.name, skin.costCoins, skin.description)
 				end
 			end
 		end
@@ -1617,7 +2017,17 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 			end
 		end
 
-		local holdingBomb = (st.myDeskIndex > 0 and st.evidenceDeskIndex == st.myDeskIndex and st.myRole == "StudentInClass")
+		local holdingBomb = (st.intermissionLeft <= 0 and st.myDeskIndex > 0 and st.evidenceDeskIndex == st.myDeskIndex and st.myRole == "StudentInClass")
+		if remotes.onMotionStateChanged then
+			remotes.onMotionStateChanged(
+				st.myRole,
+				st.myAction,
+				holdingBomb,
+				st.earlyWarningActive,
+				st.teacherPhase,
+				st.intermissionLeft > 0
+			)
+		end
 		if holdingBomb and not prevHoldingBomb then
 			playSfxIfEnabled(sfxBombReceived)
 		end

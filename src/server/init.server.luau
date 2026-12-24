@@ -72,6 +72,10 @@ MonetizationService.init({
 	grantHallwayPardon = function(player: Player)
 		RoundAndEvidenceService.grantHallwayPardon(player)
 	end,
+	refundFailedDevProduct = function(player: Player, coins: number, reasonMsg: string)
+		DataProfileService.addCoins(player, coins, MonetizationService.hasGamepass(player, "royal_snack_pack"))
+		toastNotifyRemote:FireClient(player, reasonMsg)
+	end,
 	onGamepassUnlocked = function(player: Player, passKey: string)
 		if passKey == "vip_backrow" then
 			RoundAndEvidenceService.relocateVipToBackRow(player)
@@ -189,13 +193,17 @@ teacherInspectRemote.OnServerEvent:Connect(function(player: Player, rawDeskIdx: 
 end)
 
 shopUpgradeRemote.OnServerEvent:Connect(function(player: Player, rawUpgradeId: unknown)
-	if not SecurityGuard.checkRateLimit(player, "shop", 0.25, 5) then
+	if not SecurityGuard.checkRateLimit(player, "shop", 0.06, 8) then
 		return
 	end
-	if not SecurityGuard.isValidUpgradeId(rawUpgradeId) then
+	if not SecurityGuard.isValidShopOrPrefCommand(rawUpgradeId) then
 		return
 	end
-	RoundAndEvidenceService.handleBuyF2PUpgrade(player, rawUpgradeId :: string)
+	local cmd = rawUpgradeId :: string
+	if string.sub(cmd, 1, 5) ~= "pref:" and string.sub(cmd, 1, 6) ~= "emote:" and not DataProfileService.isReady(player) then
+		return
+	end
+	RoundAndEvidenceService.handleBuyF2PUpgrade(player, cmd)
 end)
 
 monetizationRemote.OnServerEvent:Connect(function(player: Player, rawKind: unknown, rawKey: unknown)
@@ -203,6 +211,9 @@ monetizationRemote.OnServerEvent:Connect(function(player: Player, rawKind: unkno
 		return
 	end
 	if not SecurityGuard.isValidMonetizationRequest(rawKind, rawKey) then
+		return
+	end
+	if not DataProfileService.isReady(player) then
 		return
 	end
 	MonetizationService.handleClientPurchaseRequest(player, rawKind, rawKey)

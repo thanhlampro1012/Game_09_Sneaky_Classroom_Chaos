@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
+local DataProfileService = require(script.Parent:WaitForChild("DataProfileService"))
 
 type ReceiptInfo = GameTypes.ReceiptInfo
 
@@ -20,6 +21,7 @@ export type PurchaseCallbacks = {
 	grantTeacherTicket: (player: Player) -> (),
 	spawnRowHotpotBomb: (player: Player) -> boolean,
 	grantHallwayPardon: (player: Player) -> (),
+	refundFailedDevProduct: (player: Player, coins: number, reasonMsg: string) -> (),
 	onGamepassUnlocked: (player: Player, passKey: string) -> (),
 	notifyPlayer: (player: Player, msg: string) -> (),
 }
@@ -60,11 +62,27 @@ function MonetizationService.preloadPlayerPasses(player: Player)
 				ownedPassesCache[ck] = false
 			else
 				task.spawn(function()
-					local ok, owns = pcall(function()
-						return MarketplaceService:UserOwnsGamePassAsync(userId, item.assetId)
-					end)
-					if player.Parent ~= nil then
-						ownedPassesCache[ck] = (ok and owns == true)
+					local ok = false
+					local owns = false
+					for attempt = 1, 2 do
+						local callOk, callRes = pcall(function()
+							return MarketplaceService:UserOwnsGamePassAsync(userId, item.assetId)
+						end)
+						if callOk then
+							ok = true
+							owns = (callRes == true)
+							break
+						end
+						if attempt == 1 then
+							task.wait(2.0)
+						end
+					end
+					if player.Parent ~= nil and ok then
+						ownedPassesCache[ck] = owns
+						-- Nếu chủ VIP Cuối Lớp vừa vào phòng và kết quả API về sau lúc xếp bàn đầu, tự dời lên bàn VIP cuối lớp
+						if owns and passKey == "vip_backrow" and callbacksRef then
+							callbacksRef.onGamepassUnlocked(player, passKey)
+						end
 					end
 				end)
 			end
@@ -88,7 +106,7 @@ function MonetizationService.getOwnedGamepassesMap(player: Player): { [string]: 
 	return out
 end
 
-local function executeDevProductEffect(player: Player, productKey: string): boolean
+local function executeDevProductEffect(player: Player, productKey: string, fromRealReceipt: boolean): boolean
 	local cb = callbacksRef
 	if not cb then
 		return false
@@ -102,8 +120,13 @@ local function executeDevProductEffect(player: Player, productKey: string): bool
 		local spawned = cb.spawnRowHotpotBomb(player)
 		if spawned then
 			cb.notifyPlayer(player, "🌶️ Đã thả Nồi Lẩu Siêu Cay sang bàn đối thủ trong lớp!")
+			return true
 		end
-		return spawned
+		if fromRealReceipt then
+			cb.refundFailedDevProduct(player, 75, "🌶️ Đúng lúc giờ ra chơi/soi lớp! Đã hoàn +75 Xu Quậy Phá thay thế!")
+			return true
+		end
+		return false
 	elseif productKey == "instant_hallway_pardon" then
 		if cb.isPlayerInHallway(player) then
 			cb.grantHallwayPardon(player)
@@ -174,7 +197,7 @@ function MonetizationService.handleClientPurchaseRequest(player: Player, kind: u
 		end
 
 		if isStudioFree then
-			executeDevProductEffect(player, itemKey)
+			executeDevProductEffect(player, itemKey, false)
 			return
 		end
 
@@ -240,13 +263,31 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 
+		local waited = 0.0
+		while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
+			task.wait(0.25)
+			waited += 0.25
+		end
+		if player.Parent == nil then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
+		if DataProfileService.hasProcessedReceipt(player, purchaseId) then
+			recordProcessedReceipt(purchaseId)
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+
 		for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
 			if item.assetId > 0 and item.assetId == productId then
-				local ok = executeDevProductEffect(player, key)
-				if ok then
-					recordProcessedReceipt(purchaseId)
-					return Enum.ProductPurchaseDecision.PurchaseGranted
+				local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
+				if not committed then
+					return Enum.ProductPurchaseDecision.NotProcessedYet
 				end
+				recordProcessedReceipt(purchaseId)
+				if isFresh then
+					executeDevProductEffect(player, key, true)
+				end
+				return Enum.ProductPurchaseDecision.PurchaseGranted
 			end
 		end
 		return Enum.ProductPurchaseDecision.NotProcessedYet
