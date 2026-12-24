@@ -56,7 +56,10 @@ REQUIRED_FILES = [
     "src/server/init.server.luau",
     "src/client/ClientImpulseHandler.luau",
     "src/client/ClassroomHudController.luau",
+    "src/client/HudLayout.luau",
+    "src/client/WaypointController.luau",
     "src/client/init.client.luau",
+    "tests/run.luau",
     "tools/build_roblox_artifacts.py",
     "tools/verify_project.py",
 ]
@@ -639,6 +642,27 @@ def check_external_toolchain(release_mode: bool = False) -> None:
         raise AssertionError("RELEASE GATE BLOCKED: luau-lsp/LUAU_DEFS not found")
     else:
         print("[SKIP] Extra: luau-lsp — chưa đặt LUAU_LSP_BIN/LUAU_DEFS")
+
+    lune = env.get("LUNE_BIN")
+    if not (lune and Path(lune).exists()):
+        lune = shutil.which("lune", path=env["PATH"])
+    if lune and (PROJECT_ROOT / "tests/run.luau").exists():
+        res = subprocess.run(
+            [lune, "run", "tests/run.luau"],
+            cwd=PROJECT_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        if res.returncode != 0:
+            raise AssertionError(f"Lune layout tests failed:\n{res.stdout}\n{res.stderr}")
+        print(f"[PASS] Extra: {(res.stdout or '').strip()}")
+    elif release_mode:
+        raise AssertionError("RELEASE GATE BLOCKED: lune not found")
+    else:
+        print("[SKIP] Extra: lune — chưa đặt LUNE_BIN")
 
 
 def main() -> None:

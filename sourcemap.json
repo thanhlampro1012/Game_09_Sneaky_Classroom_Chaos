@@ -139,6 +139,20 @@
                   "filePaths": [
                     "src/client/ClientImpulseHandler.luau"
                   ]
+                },
+                {
+                  "name": "HudLayout",
+                  "className": "ModuleScript",
+                  "filePaths": [
+                    "src/client/HudLayout.luau"
+                  ]
+                },
+                {
+                  "name": "WaypointController",
+                  "className": "ModuleScript",
+                  "filePaths": [
+                    "src/client/WaypointController.luau"
+                  ]
                 }
               ]
             }

@@ -15,6 +15,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
+local WaypointController = require(script.Parent:WaitForChild("WaypointController"))
 
 type ClientStatePayload = GameTypes.ClientStatePayload
 
@@ -187,6 +189,59 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		return nil
 	end
 
+	local function makeDeskSkinViewport(parent: Instance, skin: GameTypes.DeskSkinDef): (ViewportFrame, Model)
+		local vp = Instance.new("ViewportFrame")
+		vp.Name = "Preview3D_" .. skin.id
+		vp.Size = UDim2.fromOffset(52, 52)
+		vp.Position = UDim2.fromOffset(0, 2)
+		vp.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+		vp.Ambient = Color3.fromRGB(220, 224, 238)
+		vp.LightColor = Color3.fromRGB(255, 252, 240)
+		vp.LightDirection = Vector3.new(-1, -1.2, -0.8)
+		vp.BorderSizePixel = 0
+		vp.Parent = parent
+		local strokeCol = Color3.fromRGB(148, 163, 184)
+		if skin.accentColor then
+			strokeCol = skin.accentColor
+		end
+		styleCornerAndStroke(vp, 8, strokeCol)
+
+		local wm = Instance.new("WorldModel")
+		wm.Parent = vp
+		local model = Instance.new("Model")
+		model.Name = "DeskPreview"
+
+		local function addPart(name: string, size: Vector3, col: Color3, mat: Enum.Material, offset: CFrame): Part
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Size = size
+			p.Color = col
+			p.Material = mat
+			p.Anchored = true
+			p.CanCollide = false
+			p.CFrame = offset
+			p.Parent = model
+			return p
+		end
+
+		local top = addPart("DeskTop", Vector3.new(2.6, 0.28, 1.55), skin.topColor, skin.topMaterial, CFrame.new(0, 0.42, 0))
+		addPart("DeskShelf", Vector3.new(2.1, 0.14, 1.1), skin.topColor, skin.topMaterial, CFrame.new(0, -0.02, 0))
+		addPart("LegLeft", Vector3.new(0.24, 1.15, 1.25), skin.legColor, Enum.Material.Metal, CFrame.new(-1.12, -0.22, 0))
+		addPart("LegRight", Vector3.new(0.24, 1.15, 1.25), skin.legColor, Enum.Material.Metal, CFrame.new(1.12, -0.22, 0))
+		if skin.accentColor then
+			addPart("AccentStrip", Vector3.new(2.64, 0.10, 0.14), skin.accentColor, Enum.Material.Neon, CFrame.new(0, 0.42, 0.78))
+		end
+		model.PrimaryPart = top
+		model.Parent = wm
+
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 40
+		cam.CFrame = CFrame.lookAt(Vector3.new(2.4, 1.75, 2.75), Vector3.new(0, 0.05, 0))
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+		return vp, model
+	end
+
 	local settings: PerfSettings = {
 		potatoMode = false,
 		disableShadows = false,
@@ -290,33 +345,47 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		bgmSound:Play()
 	end)
 
+	local bgmVolumeScale = 1.0
+	local sfxVolumeScale = 1.0
+	local titleDismissed = false
+	local profileLoaded = false
+	local titleOpenedAt = os.clock()
+
 	local function playSfxIfEnabled(snd: Sound)
-		if settings.sfxEnabled then
+		local baseVol = snd:GetAttribute("BaseSfxVol")
+		local baseNum = snd.Volume
+		if type(baseVol) == "number" then
+			baseNum = baseVol
+		else
+			snd:SetAttribute("BaseSfxVol", snd.Volume)
+		end
+		if settings.sfxEnabled and sfxVolumeScale > 0 then
+			snd.Volume = baseNum * sfxVolumeScale
 			SoundService:PlayLocalSound(snd)
 		end
 	end
 
 	local function syncDynamicBgm(st: ClientStatePayload?)
-		if not settings.bgmEnabled then
+		if not settings.bgmEnabled or bgmVolumeScale <= 0 then
 			bgmSound.Volume = 0
 			return
 		end
 		if not st then
-			bgmSound.Volume = 0.14
+			bgmSound.Volume = 0.14 * bgmVolumeScale
 			bgmSound.PlaybackSpeed = 1.0
 			return
 		end
 		if st.intermissionLeft > 0 then
-			bgmSound.Volume = 0.10
+			bgmSound.Volume = 0.10 * bgmVolumeScale
 			bgmSound.PlaybackSpeed = 0.94
 		elseif st.myRole == "StudentInClass" and (st.earlyWarningActive or st.teacherPhase == "SCANNING_CLASS") then
-			bgmSound.Volume = 0.08
+			bgmSound.Volume = 0.08 * bgmVolumeScale
 			bgmSound.PlaybackSpeed = 1.05
 		elseif st.activeEventId ~= "none" then
-			bgmSound.Volume = 0.17
+			bgmSound.Volume = 0.17 * bgmVolumeScale
 			bgmSound.PlaybackSpeed = 1.08
 		else
-			bgmSound.Volume = 0.14
+			bgmSound.Volume = 0.14 * bgmVolumeScale
 			bgmSound.PlaybackSpeed = 1.0
 		end
 	end
@@ -863,6 +932,118 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local settingsScale = Instance.new("UIScale")
 	settingsScale.Scale = 1.0
 
+	local titleOverlay = Instance.new("Frame")
+	titleOverlay.Name = "TitleOverlay"
+	titleOverlay.Size = UDim2.fromScale(1, 1)
+	titleOverlay.BackgroundColor3 = Color3.fromRGB(15, 23, 42)
+	titleOverlay.BackgroundTransparency = 0.28
+	titleOverlay.BorderSizePixel = 0
+	titleOverlay.ZIndex = 60
+	titleOverlay.Parent = screenGui
+
+	local titleCard = Instance.new("Frame")
+	titleCard.Name = "TitleCard"
+	titleCard.AnchorPoint = Vector2.new(0.5, 0.5)
+	titleCard.Position = UDim2.fromScale(0.5, 0.5)
+	titleCard.Size = UDim2.fromOffset(420, 248)
+	titleCard.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
+	titleCard.BackgroundTransparency = 0.06
+	titleCard.ZIndex = 61
+	titleCard.Parent = titleOverlay
+	styleCornerAndStroke(titleCard, 16, Color3.fromRGB(245, 158, 11))
+
+	local titleNameLbl = Instance.new("TextLabel")
+	titleNameLbl.Size = UDim2.new(1, -28, 0, 44)
+	titleNameLbl.Position = UDim2.fromOffset(14, 22)
+	titleNameLbl.BackgroundTransparency = 1
+	titleNameLbl.TextColor3 = Color3.fromRGB(253, 224, 71)
+	titleNameLbl.Font = Enum.Font.GothamBlack
+	titleNameLbl.TextScaled = true
+	titleNameLbl.Text = "🏫 LỚP HỌC NHẤT QUỶ NHÌ MA"
+	titleNameLbl.ZIndex = 62
+	titleNameLbl.Parent = titleCard
+	local titleNameCap = Instance.new("UITextSizeConstraint")
+	titleNameCap.MinTextSize = 15
+	titleNameCap.MaxTextSize = 24
+	titleNameCap.Parent = titleNameLbl
+
+	local titleSubLbl = Instance.new("TextLabel")
+	titleSubLbl.Size = UDim2.new(1, -32, 0, 42)
+	titleSubLbl.Position = UDim2.fromOffset(16, 72)
+	titleSubLbl.BackgroundTransparency = 1
+	titleSubLbl.TextColor3 = Color3.fromRGB(226, 232, 240)
+	titleSubLbl.Font = Enum.Font.GothamMedium
+	titleSubLbl.TextWrapped = true
+	titleSubLbl.TextScaled = true
+	titleSubLbl.Text = "Quậy lén sau lưng Giám Thị · Hất Tang Vật Đổ Tội"
+	titleSubLbl.ZIndex = 62
+	titleSubLbl.Parent = titleCard
+	local titleSubCap = Instance.new("UITextSizeConstraint")
+	titleSubCap.MinTextSize = 11
+	titleSubCap.MaxTextSize = 15
+	titleSubCap.Parent = titleSubLbl
+
+	local titleStatusLbl = Instance.new("TextLabel")
+	titleStatusLbl.Size = UDim2.new(1, -32, 0, 26)
+	titleStatusLbl.Position = UDim2.fromOffset(16, 122)
+	titleStatusLbl.BackgroundTransparency = 1
+	titleStatusLbl.TextColor3 = Color3.fromRGB(56, 189, 248)
+	titleStatusLbl.Font = Enum.Font.GothamBold
+	titleStatusLbl.TextScaled = true
+	titleStatusLbl.Text = "⏳ Đang đồng bộ hồ sơ..."
+	titleStatusLbl.ZIndex = 62
+	titleStatusLbl.Parent = titleCard
+	local titleStatusCap = Instance.new("UITextSizeConstraint")
+	titleStatusCap.MinTextSize = 10
+	titleStatusCap.MaxTextSize = 14
+	titleStatusCap.Parent = titleStatusLbl
+
+	local btnPlayTitle = makeTouchButton(
+		"BtnPlayTitle",
+		"▶ VÀO LỚP NGAY",
+		UDim2.new(0.68, 0, 0, MIN_TOUCH_HEIGHT),
+		UDim2.new(0.16, 0, 0, 162),
+		Color3.fromRGB(71, 85, 105),
+		titleCard
+	)
+	btnPlayTitle.ZIndex = 62
+	btnPlayTitle.BackgroundTransparency = 0.25
+
+	local function refreshTitleCard()
+		local ready = profileLoaded or (os.clock() - titleOpenedAt >= 5.0)
+		if ready then
+			titleStatusLbl.Text = "✅ Sẵn sàng vào lớp!"
+			titleStatusLbl.TextColor3 = Color3.fromRGB(74, 222, 128)
+			btnPlayTitle.BackgroundColor3 = Color3.fromRGB(22, 163, 74)
+			btnPlayTitle.BackgroundTransparency = 0
+		else
+			titleStatusLbl.Text = "⏳ Đang đồng bộ hồ sơ..."
+			titleStatusLbl.TextColor3 = Color3.fromRGB(56, 189, 248)
+			btnPlayTitle.BackgroundColor3 = Color3.fromRGB(71, 85, 105)
+			btnPlayTitle.BackgroundTransparency = 0.25
+		end
+	end
+
+	btnPlayTitle.Activated:Connect(function()
+		if not profileLoaded and (os.clock() - titleOpenedAt) < 5.0 then
+			return
+		end
+		titleDismissed = true
+		titleOverlay.Visible = false
+		topBar.Visible = true
+		actionCluster.Visible = true
+		playSfxIfEnabled(sfxTapConfirm)
+		syncDynamicBgm(latestState)
+	end)
+
+	topBar.Visible = false
+	actionCluster.Visible = false
+	task.delay(5.2, function()
+		if not titleDismissed and titleOverlay.Parent then
+			refreshTitleCard()
+		end
+	end)
+
 	local function applyResponsiveViewportLayout()
 		local cam = Workspace.CurrentCamera
 		if not cam then
@@ -870,6 +1051,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		end
 		local vw = cam.ViewportSize.X
 		local vh = cam.ViewportSize.Y
+		local L = HudLayout.compute(vw, vh, UserInputService.TouchEnabled, 0)
 		local widthScale = if vw < 412 then math.clamp(vw / 412, 0.78, 1.0) else 1.0
 		local heightScale = if vh < 500 then math.clamp(vh / 500, 0.68, 1.0) else 1.0
 		local scale = math.min(widthScale, heightScale)
@@ -881,8 +1063,13 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		settingsScale.Scale = scale
 		onboardingScale.Scale = scale
 
+		titleCard.Size = UDim2.fromOffset(L.titleCard.w, L.titleCard.h)
+		if summaryCard.Parent then
+			summaryCard.Size = UDim2.fromOffset(L.summaryCard.w, L.summaryCard.h)
+		end
+
 		-- Co gọn TopHudBar trên điện thoại hẹp để giữ cả nút Shop, nút Cài Đặt Máy Yếu & RoundInfoLabel rõ nét
-		if vw < 520 then
+		if L.narrow then
 			coinsLabel.Size = UDim2.fromOffset(92, 48)
 			openSettingsBtn.Position = UDim2.new(1, -52, 0, 3)
 			openShopBtn.Size = UDim2.fromOffset(52, MIN_TOUCH_HEIGHT)
@@ -919,6 +1106,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	bindCameraViewportSignal()
 	trackConn(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCameraViewportSignal))
 	screenGui.Destroying:Connect(function()
+		WaypointController.cleanup()
 		if viewportConn then
 			viewportConn:Disconnect()
 			viewportConn = nil
@@ -1165,16 +1353,26 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		upgradeButtonsById[upg.id] = uBtn
 	end
 
-	-- 4 Skin Bàn Học 3D mở khóa bằng Xu Quậy Phá (Retention dài hạn)
+	-- 4 Skin Bàn Học 3D mở khóa bằng Xu Quậy Phá (Retention dài hạn) kèm xem trước ViewportFrame 3D
 	local deskSkinButtonsById: { [string]: TextButton } = {}
+	local deskSkinPreviewModels: { Model } = {}
 	for _, skin in ipairs(GameConfig.DESK_SKINS) do
+		local row = Instance.new("Frame")
+		row.Name = "SkinRow_" .. skin.id
+		row.Size = UDim2.fromOffset(352, 58)
+		row.BackgroundTransparency = 1
+		row.Parent = shopModal
+
+		local _vp, previewModel = makeDeskSkinViewport(row, skin)
+		table.insert(deskSkinPreviewModels, previewModel)
+
 		local sBtn = makeTouchButton(
 			"Skin_" .. skin.id,
 			string.format("%s — %d Xu\n%s", skin.name, skin.costCoins, skin.description),
-			UDim2.fromOffset(352, 56),
-			UDim2.fromOffset(0, 0),
+			UDim2.fromOffset(292, 56),
+			UDim2.fromOffset(60, 0),
 			Color3.fromRGB(15, 118, 110),
-			shopModal
+			row
 		)
 		sBtn.TextSize = 12
 		sBtn.Activated:Connect(function()
@@ -1449,6 +1647,47 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		Color3.fromRGB(109, 40, 217)
 	)
 
+	local function stepVolumeScale(cur: number): number
+		if cur > 0.85 then
+			return 0.7
+		elseif cur > 0.55 then
+			return 0.4
+		elseif cur > 0.1 then
+			return 0.0
+		end
+		return 1.0
+	end
+
+	local btnBgmVol = makeTouchButton(
+		"BtnBgmVolume",
+		"🎚️ Âm Lượng Nhạc Nền (BGM): 100%",
+		UDim2.fromOffset(352, MIN_TOUCH_HEIGHT),
+		UDim2.fromOffset(0, 0),
+		Color3.fromRGB(30, 64, 175),
+		settingsModal
+	)
+	btnBgmVol.TextSize = 12
+	btnBgmVol.Activated:Connect(function()
+		bgmVolumeScale = stepVolumeScale(bgmVolumeScale)
+		btnBgmVol.Text = string.format("🎚️ Âm Lượng Nhạc Nền (BGM): %d%%", math.floor(bgmVolumeScale * 100 + 0.5))
+		syncDynamicBgm(latestState)
+	end)
+
+	local btnSfxVol = makeTouchButton(
+		"BtnSfxVolume",
+		"🎚️ Âm Lượng Hiệu Ứng (SFX): 100%",
+		UDim2.fromOffset(352, MIN_TOUCH_HEIGHT),
+		UDim2.fromOffset(0, 0),
+		Color3.fromRGB(30, 64, 175),
+		settingsModal
+	)
+	btnSfxVol.TextSize = 12
+	btnSfxVol.Activated:Connect(function()
+		sfxVolumeScale = stepVolumeScale(sfxVolumeScale)
+		btnSfxVol.Text = string.format("🎚️ Âm Lượng Hiệu Ứng (SFX): %d%%", math.floor(sfxVolumeScale * 100 + 0.5))
+		playSfxIfEnabled(sfxTapConfirm)
+	end)
+
 	refreshSettingsButtons = function()
 		settings.potatoMode = settings.disableShadows
 			and settings.hideDecorProps
@@ -1598,7 +1837,18 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	local isHoldingBomb = false
 	local isWarningFlashing = false
 
+	local previewSpinAngle = 0.0
 	trackConn(RunService.RenderStepped:Connect(function(dt: number)
+		if shopModal.Visible and not settings.reduceMotion then
+			previewSpinAngle += dt * 1.15
+			local rotCf = CFrame.new(0, 0.42, 0) * CFrame.Angles(0, previewSpinAngle, 0)
+			for _, m in ipairs(deskSkinPreviewModels) do
+				if m.Parent then
+					m:PivotTo(rotCf)
+				end
+			end
+		end
+
 		if settings.showFps then
 			fpsAccum += dt
 			fpsFrames += 1
@@ -1666,6 +1916,13 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 		end
 		local st = rawPayload :: ClientStatePayload
 		latestState = st
+		if not profileLoaded then
+			profileLoaded = true
+			if not titleDismissed then
+				refreshTitleCard()
+			end
+		end
+		WaypointController.update(st, settings.disableHighlights)
 
 		-- Hiệu ứng nảy số Xu Quậy Phá (hủy Tween cũ trước khi chạy mới tránh giật) + âm thanh xu cục bộ
 		if prevCoins ~= nil and st.myCoins > prevCoins then
