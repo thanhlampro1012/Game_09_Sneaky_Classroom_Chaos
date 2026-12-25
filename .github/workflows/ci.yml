@@ -15,27 +15,25 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install rokit (rojo + selene)
+      - name: Install rojo & selene
         shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p "$RUNNER_TEMP/rokit-dl"
-          curl -fsSL "https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-linux-x86_64.zip" -o "$RUNNER_TEMP/rokit.zip"
-          unzip -q "$RUNNER_TEMP/rokit.zip" -d "$RUNNER_TEMP/rokit-dl"
-          chmod +x "$RUNNER_TEMP/rokit-dl/rokit"
-          "$RUNNER_TEMP/rokit-dl/rokit" self-install
-          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
-          "$HOME/.rokit/bin/rokit" install --no-trust-check
+          mkdir -p "$RUNNER_TEMP/rbx-tools"
+          curl -fsSL "https://github.com/rojo-rbx/rojo/releases/download/v7.4.4/rojo-7.4.4-linux-x86_64.zip" -o "$RUNNER_TEMP/rojo.zip"
+          unzip -oq "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/rbx-tools"
+          curl -fsSL "https://github.com/Kampfkarren/selene/releases/download/0.27.1/selene-0.27.1-linux.zip" -o "$RUNNER_TEMP/selene.zip"
+          unzip -oq "$RUNNER_TEMP/selene.zip" -d "$RUNNER_TEMP/rbx-tools"
+          chmod +x "$RUNNER_TEMP/rbx-tools/rojo" "$RUNNER_TEMP/rbx-tools/selene"
+          echo "$RUNNER_TEMP/rbx-tools" >> "$GITHUB_PATH"
 
       - name: Install Lune & luau-lsp
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/rbx-tools"
           curl -fsSL "https://github.com/lune-org/lune/releases/download/v0.8.9/lune-0.8.9-linux-x86_64.zip" -o "$RUNNER_TEMP/lune.zip"
-          unzip -q "$RUNNER_TEMP/lune.zip" -d "$RUNNER_TEMP/rbx-tools"
+          unzip -oq "$RUNNER_TEMP/lune.zip" -d "$RUNNER_TEMP/rbx-tools"
           curl -fsSL "https://github.com/JohnnyMorganz/luau-lsp/releases/latest/download/luau-lsp-linux-x86_64.zip" -o "$RUNNER_TEMP/luau-lsp.zip"
-          unzip -q "$RUNNER_TEMP/luau-lsp.zip" -d "$RUNNER_TEMP/rbx-tools"
+          unzip -oq "$RUNNER_TEMP/luau-lsp.zip" -d "$RUNNER_TEMP/rbx-tools"
           curl -fsSL "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau" -o "$RUNNER_TEMP/rbx-tools/globalTypes.d.luau"
           chmod +x "$RUNNER_TEMP/rbx-tools/lune" "$RUNNER_TEMP/rbx-tools/luau-lsp"
           echo "LUNE_BIN=$RUNNER_TEMP/rbx-tools/lune" >> "$GITHUB_ENV"
