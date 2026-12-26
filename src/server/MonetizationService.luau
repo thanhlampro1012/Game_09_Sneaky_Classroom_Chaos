@@ -64,7 +64,7 @@ function MonetizationService.preloadPlayerPasses(player: Player)
 				task.spawn(function()
 					local ok = false
 					local owns = false
-					for attempt = 1, 2 do
+					for attempt = 1, 3 do
 						local callOk, callRes = pcall(function()
 							return MarketplaceService:UserOwnsGamePassAsync(userId, item.assetId)
 						end)
@@ -73,8 +73,8 @@ function MonetizationService.preloadPlayerPasses(player: Player)
 							owns = (callRes == true)
 							break
 						end
-						if attempt == 1 then
-							task.wait(2.0)
+						if attempt < 3 then
+							task.wait(0.5 * attempt)
 						end
 					end
 					if player.Parent ~= nil and ok then
@@ -247,6 +247,7 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 		end
 	end)
 
+	local receiptBusy: { [number]: boolean } = {}
 	MarketplaceService.ProcessReceipt = function(receiptInfo: ReceiptInfo): Enum.ProductPurchaseDecision
 		local purchaseId = receiptInfo.PurchaseId
 		local userId = receiptInfo.PlayerId
@@ -257,40 +258,64 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 		if processedReceiptIds[purchaseId] then
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
-
-		local player = Players:GetPlayerByUserId(userId)
-		if not player then
+		if receiptBusy[userId] then
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+		receiptBusy[userId] = true
 
-		local waited = 0.0
-		while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
-			task.wait(0.25)
-			waited += 0.25
-		end
-		if player.Parent == nil then
-			return Enum.ProductPurchaseDecision.NotProcessedYet
-		end
+		local okCall, res = pcall(function(): Enum.ProductPurchaseDecision
+			local player = Players:GetPlayerByUserId(userId)
+			if not player then
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
 
-		if DataProfileService.hasProcessedReceipt(player, purchaseId) then
-			recordProcessedReceipt(purchaseId)
-			return Enum.ProductPurchaseDecision.PurchaseGranted
-		end
+			local waited = 0.0
+			while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
+				task.wait(0.25)
+				waited += 0.25
+			end
+			if player.Parent == nil or (not DataProfileService.canPersist(player) and not RunService:IsStudio()) then
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
 
-		for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
-			if item.assetId > 0 and item.assetId == productId then
-				local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
-				if not committed then
-					return Enum.ProductPurchaseDecision.NotProcessedYet
-				end
+			if DataProfileService.hasProcessedReceipt(player, purchaseId) then
 				recordProcessedReceipt(purchaseId)
-				if isFresh then
-					executeDevProductEffect(player, key, true)
-				end
 				return Enum.ProductPurchaseDecision.PurchaseGranted
 			end
+
+			for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
+				if item.assetId > 0 and item.assetId == productId then
+					-- Commit biên lai nguyên tử trên DataStore TRƯỚC để chống double-grant khi retry chéo server
+					local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
+					if not committed then
+						return Enum.ProductPurchaseDecision.NotProcessedYet
+					end
+					recordProcessedReceipt(purchaseId)
+					if isFresh then
+						local coinsBefore = DataProfileService.getProfile(player).PrankCoins
+						local execOk, granted = pcall(executeDevProductEffect, player, key, true)
+						if not execOk or not granted then
+							if not execOk then
+								warn("[MonetizationService] Loi executeDevProductEffect (" .. key .. "): " .. tostring(granted))
+							end
+							callbacks.refundFailedDevProduct(player, 75, "🛡️ Hiệu ứng tạm bị gián đoạn! Đã hoàn +75 Xu Quậy Phá thay thế!")
+							task.spawn(DataProfileService.saveProfile, player, false)
+						elseif DataProfileService.getProfile(player).PrankCoins ~= coinsBefore then
+							task.spawn(DataProfileService.saveProfile, player, false)
+						end
+					end
+					return Enum.ProductPurchaseDecision.PurchaseGranted
+				end
+			end
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end)
+
+		receiptBusy[userId] = nil
+		if not okCall or typeof(res) ~= "EnumItem" then
+			warn("[MonetizationService] Loi ngoai le ProcessReceipt: " .. tostring(res))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
-		return Enum.ProductPurchaseDecision.NotProcessedYet
+		return res :: Enum.ProductPurchaseDecision
 	end
 end
 

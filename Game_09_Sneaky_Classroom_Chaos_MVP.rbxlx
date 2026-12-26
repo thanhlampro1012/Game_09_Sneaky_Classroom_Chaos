@@ -5880,11 +5880,13 @@ local DataProfileService = {}
 local profiles: { [number]: PlayerSavedProfile } = {}
 local loadStateByUser: { [number]: LoadState } = {}
 local lockOwnedByUser: { [number]: boolean } = {}
+local writingByUser: { [number]: boolean } = {}
 local closingByUser: { [number]: boolean } = {}
 local pendingCoinDeltaByUser: { [number]: number } = {}
 local pendingPrefsByUser: { [number]: { [string]: boolean } } = {}
 local pendingEquippedSkinByUser: { [number]: string } = {}
 local dailyCheckedInSession: { [number]: boolean } = {}
+local activeSaves = 0
 local dataStore: DataStore? = nil
 
 local okStore, storeResult = pcall(function()
@@ -6184,6 +6186,32 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 	end
 
 	if player.Parent == nil then
+		if loadOk and dataStore then
+			local storeRef = dataStore :: DataStore
+			local releaseKey = "u_" .. tostring(userId)
+			activeSaves += 1
+			task.spawn(function()
+				pcall(function()
+					storeRef:UpdateAsync(releaseKey, function(oldRaw: unknown): unknown
+						if type(oldRaw) ~= "table" then
+							return nil
+						end
+						local oldTbl = oldRaw :: { [string]: unknown }
+						local oldLock = oldTbl.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							if lockTbl.jobId == CURRENT_JOB_ID then
+								local nextTbl = table.clone(oldTbl)
+								nextTbl.SessionLock = nil
+								return nextTbl
+							end
+						end
+						return nil
+					end)
+				end)
+				activeSaves = math.max(0, activeSaves - 1)
+			end)
+		end
 		profiles[userId] = nil
 		loadStateByUser[userId] = nil
 		lockOwnedByUser[userId] = nil
@@ -6305,6 +6333,16 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 		return false, false
 	end
 
+	local waitDeadline = os.clock() + 6.0
+	while writingByUser[uid] and os.clock() < waitDeadline do
+		task.wait(0.05)
+	end
+	if writingByUser[uid] or not DataProfileService.canPersist(player) then
+		return false, false
+	end
+
+	writingByUser[uid] = true
+	activeSaves += 1
 	local snapshot = cloneProfile(prof)
 	local lockStolen = false
 	local alreadyOnDisk = false
@@ -6356,6 +6394,8 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 			return merged
 		end)
 	end)
+	activeSaves = math.max(0, activeSaves - 1)
+	writingByUser[uid] = nil
 
 	if lockStolen then
 		lockOwnedByUser[uid] = false
@@ -6501,20 +6541,30 @@ function DataProfileService.spendCoins(player: Player, cost: number): boolean
 	return true
 end
 
-function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
-	local userId = player.UserId
-	local profile = profiles[userId]
-	if not profile or not dataStore or userId <= 0 then
+local function saveProfileByUserId(userId: number, releaseLock: boolean?)
+	if not dataStore or userId <= 0 then
 		return
 	end
+	if writingByUser[userId] then
+		if not releaseLock then
+			return
+		end
+		local waitDeadline = os.clock() + 12.0
+		while writingByUser[userId] and os.clock() < waitDeadline do
+			task.wait(0.05)
+		end
+	end
+	local profile = profiles[userId]
 	-- Chống ghi đè mất dữ liệu gốc nếu lần UpdateAsync chiếm khóa ban đầu chưa hoàn tất hoặc không giữ khóa
-	if loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
+	if not profile or loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
 		return
 	end
 
+	writingByUser[userId] = true
 	local snapshot = cloneProfile(profile)
 	local lockStolen = false
-	pcall(function()
+	activeSaves += 1
+	local ok = pcall(function()
 		(dataStore :: DataStore):UpdateAsync("u_" .. tostring(userId), function(oldRaw: unknown): PlayerSavedProfile?
 			lockStolen = false
 			local nowSec = os.time()
@@ -6563,9 +6613,15 @@ function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
 			return merged
 		end)
 	end)
-	if lockStolen then
+	activeSaves = math.max(0, activeSaves - 1)
+	writingByUser[userId] = nil
+	if lockStolen or (ok and releaseLock == true) then
 		lockOwnedByUser[userId] = false
 	end
+end
+
+function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
+	saveProfileByUserId(player.UserId, releaseLock)
 end
 
 function DataProfileService.releaseProfile(player: Player)
@@ -6575,6 +6631,7 @@ function DataProfileService.releaseProfile(player: Player)
 	profiles[uid] = nil
 	loadStateByUser[uid] = nil
 	lockOwnedByUser[uid] = nil
+	writingByUser[uid] = nil
 	closingByUser[uid] = nil
 	pendingCoinDeltaByUser[uid] = nil
 	pendingPrefsByUser[uid] = nil
@@ -6605,19 +6662,31 @@ function DataProfileService.init()
 	end)
 
 	game:BindToClose(function()
-		local pending = 0
+		local targetIds: { number } = {}
+		local seenIds: { [number]: boolean } = {}
 		for _, player in ipairs(Players:GetPlayers()) do
-			if profiles[player.UserId] and loadStateByUser[player.UserId] == "loaded" then
-				pending += 1
-				task.spawn(function()
-					DataProfileService.saveProfile(player, true)
-					pending -= 1
-				end)
+			local uid = player.UserId
+			if profiles[uid] and loadStateByUser[uid] == "loaded" and lockOwnedByUser[uid] == true then
+				seenIds[uid] = true
+				table.insert(targetIds, uid)
 			end
 		end
-		local maxWait = if RunService:IsStudio() then 1.5 else 6.0
+		for uid in pairs(profiles) do
+			if not seenIds[uid] and loadStateByUser[uid] == "loaded" and lockOwnedByUser[uid] == true then
+				seenIds[uid] = true
+				table.insert(targetIds, uid)
+			end
+		end
+		local pending = #targetIds
+		for _, uid in ipairs(targetIds) do
+			task.spawn(function()
+				saveProfileByUserId(uid, true)
+				pending -= 1
+			end)
+		end
+		local maxWait = if RunService:IsStudio() then 1.5 else 10.0
 		local elapsed = 0.0
-		while pending > 0 and elapsed < maxWait do
+		while (pending > 0 or activeSaves > 0) and elapsed < maxWait do
 			task.wait(0.1)
 			elapsed += 0.1
 		end
@@ -6697,7 +6766,7 @@ function MonetizationService.preloadPlayerPasses(player: Player)
 				task.spawn(function()
 					local ok = false
 					local owns = false
-					for attempt = 1, 2 do
+					for attempt = 1, 3 do
 						local callOk, callRes = pcall(function()
 							return MarketplaceService:UserOwnsGamePassAsync(userId, item.assetId)
 						end)
@@ -6706,8 +6775,8 @@ function MonetizationService.preloadPlayerPasses(player: Player)
 							owns = (callRes == true)
 							break
 						end
-						if attempt == 1 then
-							task.wait(2.0)
+						if attempt < 3 then
+							task.wait(0.5 * attempt)
 						end
 					end
 					if player.Parent ~= nil and ok then
@@ -6880,6 +6949,7 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 		end
 	end)
 
+	local receiptBusy: { [number]: boolean } = {}
 	MarketplaceService.ProcessReceipt = function(receiptInfo: ReceiptInfo): Enum.ProductPurchaseDecision
 		local purchaseId = receiptInfo.PurchaseId
 		local userId = receiptInfo.PlayerId
@@ -6890,40 +6960,64 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 		if processedReceiptIds[purchaseId] then
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
-
-		local player = Players:GetPlayerByUserId(userId)
-		if not player then
+		if receiptBusy[userId] then
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+		receiptBusy[userId] = true
 
-		local waited = 0.0
-		while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
-			task.wait(0.25)
-			waited += 0.25
-		end
-		if player.Parent == nil then
-			return Enum.ProductPurchaseDecision.NotProcessedYet
-		end
+		local okCall, res = pcall(function(): Enum.ProductPurchaseDecision
+			local player = Players:GetPlayerByUserId(userId)
+			if not player then
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
 
-		if DataProfileService.hasProcessedReceipt(player, purchaseId) then
-			recordProcessedReceipt(purchaseId)
-			return Enum.ProductPurchaseDecision.PurchaseGranted
-		end
+			local waited = 0.0
+			while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
+				task.wait(0.25)
+				waited += 0.25
+			end
+			if player.Parent == nil or (not DataProfileService.canPersist(player) and not RunService:IsStudio()) then
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
 
-		for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
-			if item.assetId > 0 and item.assetId == productId then
-				local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
-				if not committed then
-					return Enum.ProductPurchaseDecision.NotProcessedYet
-				end
+			if DataProfileService.hasProcessedReceipt(player, purchaseId) then
 				recordProcessedReceipt(purchaseId)
-				if isFresh then
-					executeDevProductEffect(player, key, true)
-				end
 				return Enum.ProductPurchaseDecision.PurchaseGranted
 			end
+
+			for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
+				if item.assetId > 0 and item.assetId == productId then
+					-- Commit biên lai nguyên tử trên DataStore TRƯỚC để chống double-grant khi retry chéo server
+					local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
+					if not committed then
+						return Enum.ProductPurchaseDecision.NotProcessedYet
+					end
+					recordProcessedReceipt(purchaseId)
+					if isFresh then
+						local coinsBefore = DataProfileService.getProfile(player).PrankCoins
+						local execOk, granted = pcall(executeDevProductEffect, player, key, true)
+						if not execOk or not granted then
+							if not execOk then
+								warn("[MonetizationService] Loi executeDevProductEffect (" .. key .. "): " .. tostring(granted))
+							end
+							callbacks.refundFailedDevProduct(player, 75, "🛡️ Hiệu ứng tạm bị gián đoạn! Đã hoàn +75 Xu Quậy Phá thay thế!")
+							task.spawn(DataProfileService.saveProfile, player, false)
+						elseif DataProfileService.getProfile(player).PrankCoins ~= coinsBefore then
+							task.spawn(DataProfileService.saveProfile, player, false)
+						end
+					end
+					return Enum.ProductPurchaseDecision.PurchaseGranted
+				end
+			end
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end)
+
+		receiptBusy[userId] = nil
+		if not okCall or typeof(res) ~= "EnumItem" then
+			warn("[MonetizationService] Loi ngoai le ProcessReceipt: " .. tostring(res))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
-		return Enum.ProductPurchaseDecision.NotProcessedYet
+		return res :: Enum.ProductPurchaseDecision
 	end
 end
 
@@ -7283,6 +7377,7 @@ table.freeze(MISSION_POOL)
 
 local missionByUser: { [number]: RoundMission } = {}
 local teacherRoundCatchesByUser: { [number]: number } = {}
+local falseReportCompByPair: { [string]: { round: number, lastAt: number } } = {}
 
 local roundNumber: number = 1
 local roundTimeLeft: number = GameConfig.ROUND_DURATION_SEC
@@ -8913,9 +9008,18 @@ function RoundAndEvidenceService.handleTeacherPvPInspectDesk(teacherPlayer: Play
 		if not slot.isBot then
 			local innocent = Players:GetPlayerByUserId(slot.occupantUserId)
 			if innocent then
-				local has2x = MonetizationService.hasGamepass(innocent, "royal_snack_pack")
-				DataProfileService.addCoins(innocent, GameConfig.INNOCENT_ACCUSED_COMPENSATION, has2x)
-				notifyPlayer(innocent, "😇 Giám Thị bắt oan bạn! Nhận đền bù +25 Xu Quậy Phá!")
+				-- Chống 2 người thông đồng bắt oan farm Xu vô hạn: tối đa 1 lần đền bù / cặp / tiết (và cách ít nhất 20s)
+				local pairKey = tostring(teacherPlayer.UserId) .. ":" .. tostring(innocent.UserId)
+				local nowClock = os.clock()
+				local rec = falseReportCompByPair[pairKey]
+				if rec and (rec.round == roundNumber or (nowClock - rec.lastAt) < 20.0) then
+					notifyPlayer(innocent, "😇 Giám Thị bắt nhầm bạn! (Đã nhận đền bù bắt oan ở tiết này rồi)")
+				else
+					falseReportCompByPair[pairKey] = { round = roundNumber, lastAt = nowClock }
+					local has2x = MonetizationService.hasGamepass(innocent, "royal_snack_pack")
+					DataProfileService.addCoins(innocent, GameConfig.INNOCENT_ACCUSED_COMPENSATION, has2x)
+					notifyPlayer(innocent, "😇 Giám Thị bắt oan bạn! Nhận đền bù +25 Xu Quậy Phá!")
+				end
 			end
 		end
 	end
@@ -9414,6 +9518,7 @@ local function finishRoundAndRotateTeacher()
 	}
 	roundSummaryUntil = os.clock() + GameConfig.INTERMISSION_DURATION_SEC
 	roundNumber += 1
+	table.clear(falseReportCompByPair)
 
 	broadcastToast(
 		string.format(
@@ -12458,7 +12563,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	end))
 
 	trackConn(UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed then
+		if gameProcessed or titleOverlay.Visible then
 			return
 		end
 		local st = latestState

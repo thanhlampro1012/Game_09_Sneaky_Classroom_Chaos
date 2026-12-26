@@ -90,6 +90,7 @@ table.freeze(MISSION_POOL)
 
 local missionByUser: { [number]: RoundMission } = {}
 local teacherRoundCatchesByUser: { [number]: number } = {}
+local falseReportCompByPair: { [string]: { round: number, lastAt: number } } = {}
 
 local roundNumber: number = 1
 local roundTimeLeft: number = GameConfig.ROUND_DURATION_SEC
@@ -1720,9 +1721,18 @@ function RoundAndEvidenceService.handleTeacherPvPInspectDesk(teacherPlayer: Play
 		if not slot.isBot then
 			local innocent = Players:GetPlayerByUserId(slot.occupantUserId)
 			if innocent then
-				local has2x = MonetizationService.hasGamepass(innocent, "royal_snack_pack")
-				DataProfileService.addCoins(innocent, GameConfig.INNOCENT_ACCUSED_COMPENSATION, has2x)
-				notifyPlayer(innocent, "😇 Giám Thị bắt oan bạn! Nhận đền bù +25 Xu Quậy Phá!")
+				-- Chống 2 người thông đồng bắt oan farm Xu vô hạn: tối đa 1 lần đền bù / cặp / tiết (và cách ít nhất 20s)
+				local pairKey = tostring(teacherPlayer.UserId) .. ":" .. tostring(innocent.UserId)
+				local nowClock = os.clock()
+				local rec = falseReportCompByPair[pairKey]
+				if rec and (rec.round == roundNumber or (nowClock - rec.lastAt) < 20.0) then
+					notifyPlayer(innocent, "😇 Giám Thị bắt nhầm bạn! (Đã nhận đền bù bắt oan ở tiết này rồi)")
+				else
+					falseReportCompByPair[pairKey] = { round = roundNumber, lastAt = nowClock }
+					local has2x = MonetizationService.hasGamepass(innocent, "royal_snack_pack")
+					DataProfileService.addCoins(innocent, GameConfig.INNOCENT_ACCUSED_COMPENSATION, has2x)
+					notifyPlayer(innocent, "😇 Giám Thị bắt oan bạn! Nhận đền bù +25 Xu Quậy Phá!")
+				end
 			end
 		end
 	end
@@ -2221,6 +2231,7 @@ local function finishRoundAndRotateTeacher()
 	}
 	roundSummaryUntil = os.clock() + GameConfig.INTERMISSION_DURATION_SEC
 	roundNumber += 1
+	table.clear(falseReportCompByPair)
 
 	broadcastToast(
 		string.format(

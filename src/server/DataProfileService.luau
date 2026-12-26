@@ -40,11 +40,13 @@ local DataProfileService = {}
 local profiles: { [number]: PlayerSavedProfile } = {}
 local loadStateByUser: { [number]: LoadState } = {}
 local lockOwnedByUser: { [number]: boolean } = {}
+local writingByUser: { [number]: boolean } = {}
 local closingByUser: { [number]: boolean } = {}
 local pendingCoinDeltaByUser: { [number]: number } = {}
 local pendingPrefsByUser: { [number]: { [string]: boolean } } = {}
 local pendingEquippedSkinByUser: { [number]: string } = {}
 local dailyCheckedInSession: { [number]: boolean } = {}
+local activeSaves = 0
 local dataStore: DataStore? = nil
 
 local okStore, storeResult = pcall(function()
@@ -344,6 +346,32 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 	end
 
 	if player.Parent == nil then
+		if loadOk and dataStore then
+			local storeRef = dataStore :: DataStore
+			local releaseKey = "u_" .. tostring(userId)
+			activeSaves += 1
+			task.spawn(function()
+				pcall(function()
+					storeRef:UpdateAsync(releaseKey, function(oldRaw: unknown): unknown
+						if type(oldRaw) ~= "table" then
+							return nil
+						end
+						local oldTbl = oldRaw :: { [string]: unknown }
+						local oldLock = oldTbl.SessionLock
+						if type(oldLock) == "table" then
+							local lockTbl = oldLock :: { jobId: unknown, lockedAt: unknown }
+							if lockTbl.jobId == CURRENT_JOB_ID then
+								local nextTbl = table.clone(oldTbl)
+								nextTbl.SessionLock = nil
+								return nextTbl
+							end
+						end
+						return nil
+					end)
+				end)
+				activeSaves = math.max(0, activeSaves - 1)
+			end)
+		end
 		profiles[userId] = nil
 		loadStateByUser[userId] = nil
 		lockOwnedByUser[userId] = nil
@@ -465,6 +493,16 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 		return false, false
 	end
 
+	local waitDeadline = os.clock() + 6.0
+	while writingByUser[uid] and os.clock() < waitDeadline do
+		task.wait(0.05)
+	end
+	if writingByUser[uid] or not DataProfileService.canPersist(player) then
+		return false, false
+	end
+
+	writingByUser[uid] = true
+	activeSaves += 1
 	local snapshot = cloneProfile(prof)
 	local lockStolen = false
 	local alreadyOnDisk = false
@@ -516,6 +554,8 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 			return merged
 		end)
 	end)
+	activeSaves = math.max(0, activeSaves - 1)
+	writingByUser[uid] = nil
 
 	if lockStolen then
 		lockOwnedByUser[uid] = false
@@ -661,20 +701,30 @@ function DataProfileService.spendCoins(player: Player, cost: number): boolean
 	return true
 end
 
-function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
-	local userId = player.UserId
-	local profile = profiles[userId]
-	if not profile or not dataStore or userId <= 0 then
+local function saveProfileByUserId(userId: number, releaseLock: boolean?)
+	if not dataStore or userId <= 0 then
 		return
 	end
+	if writingByUser[userId] then
+		if not releaseLock then
+			return
+		end
+		local waitDeadline = os.clock() + 12.0
+		while writingByUser[userId] and os.clock() < waitDeadline do
+			task.wait(0.05)
+		end
+	end
+	local profile = profiles[userId]
 	-- Chống ghi đè mất dữ liệu gốc nếu lần UpdateAsync chiếm khóa ban đầu chưa hoàn tất hoặc không giữ khóa
-	if loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
+	if not profile or loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
 		return
 	end
 
+	writingByUser[userId] = true
 	local snapshot = cloneProfile(profile)
 	local lockStolen = false
-	pcall(function()
+	activeSaves += 1
+	local ok = pcall(function()
 		(dataStore :: DataStore):UpdateAsync("u_" .. tostring(userId), function(oldRaw: unknown): PlayerSavedProfile?
 			lockStolen = false
 			local nowSec = os.time()
@@ -723,9 +773,15 @@ function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
 			return merged
 		end)
 	end)
-	if lockStolen then
+	activeSaves = math.max(0, activeSaves - 1)
+	writingByUser[userId] = nil
+	if lockStolen or (ok and releaseLock == true) then
 		lockOwnedByUser[userId] = false
 	end
+end
+
+function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
+	saveProfileByUserId(player.UserId, releaseLock)
 end
 
 function DataProfileService.releaseProfile(player: Player)
@@ -735,6 +791,7 @@ function DataProfileService.releaseProfile(player: Player)
 	profiles[uid] = nil
 	loadStateByUser[uid] = nil
 	lockOwnedByUser[uid] = nil
+	writingByUser[uid] = nil
 	closingByUser[uid] = nil
 	pendingCoinDeltaByUser[uid] = nil
 	pendingPrefsByUser[uid] = nil
@@ -765,19 +822,31 @@ function DataProfileService.init()
 	end)
 
 	game:BindToClose(function()
-		local pending = 0
+		local targetIds: { number } = {}
+		local seenIds: { [number]: boolean } = {}
 		for _, player in ipairs(Players:GetPlayers()) do
-			if profiles[player.UserId] and loadStateByUser[player.UserId] == "loaded" then
-				pending += 1
-				task.spawn(function()
-					DataProfileService.saveProfile(player, true)
-					pending -= 1
-				end)
+			local uid = player.UserId
+			if profiles[uid] and loadStateByUser[uid] == "loaded" and lockOwnedByUser[uid] == true then
+				seenIds[uid] = true
+				table.insert(targetIds, uid)
 			end
 		end
-		local maxWait = if RunService:IsStudio() then 1.5 else 6.0
+		for uid in pairs(profiles) do
+			if not seenIds[uid] and loadStateByUser[uid] == "loaded" and lockOwnedByUser[uid] == true then
+				seenIds[uid] = true
+				table.insert(targetIds, uid)
+			end
+		end
+		local pending = #targetIds
+		for _, uid in ipairs(targetIds) do
+			task.spawn(function()
+				saveProfileByUserId(uid, true)
+				pending -= 1
+			end)
+		end
+		local maxWait = if RunService:IsStudio() then 1.5 else 10.0
 		local elapsed = 0.0
-		while pending > 0 and elapsed < maxWait do
+		while (pending > 0 or activeSaves > 0) and elapsed < maxWait do
 			task.wait(0.1)
 			elapsed += 0.1
 		end

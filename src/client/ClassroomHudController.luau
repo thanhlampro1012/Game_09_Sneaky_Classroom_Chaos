@@ -1788,7 +1788,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	end))
 
 	trackConn(UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed then
+		if gameProcessed or titleOverlay.Visible then
 			return
 		end
 		local st = latestState
