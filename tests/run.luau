@@ -2,6 +2,7 @@
 -- tests/run.luau · Unit test bố cục HUD thuần cho Game 09 (chạy: lune run tests/run.luau)
 
 local HudLayout = require("../src/client/HudLayout")
+local ReceiptRecovery = require("../src/shared/ReceiptRecovery")
 
 local passed = 0
 local failed = 0
@@ -118,6 +119,65 @@ test("HudLayout: nguong chuyen bo cuc narrow (392x844 vs 844x390 vs 1366x768)", 
 	expect(not land.narrow, "844x390 khong narrow")
 	local pc = HudLayout.compute(1366, 768, false, 0)
 	expect(not pc.narrow, "1366x768 khong narrow")
+end)
+
+test("ReceiptRecovery: ngat sau commitReceipt truoc hieu ung -> rejoin phuc hoi dung 1 lan +75 xu", function()
+	local state: ReceiptRecovery.RecoveryState = {
+		coins = 120,
+		processedReceipts = {},
+		pendingReceipts = {},
+	}
+	local committed, isFresh = ReceiptRecovery.commit(state, "p_crash_1", "row_hotpot_bomb", function()
+		return true
+	end)
+	expect(committed and isFresh, "commit dau tien phai thanh cong va fresh")
+	expect(state.pendingReceipts["p_crash_1"] == "row_hotpot_bomb", "phai luu pendingReceipts")
+
+	-- Gia lap server crash truoc khi chay hieu ung -> nguoi choi rejoin -> reconcilePendingOnLoad
+	local count, refund = ReceiptRecovery.reconcilePendingOnLoad(state, function()
+		return true
+	end)
+	expect(count == 1 and refund == 75 and state.coins == 195, "rejoin phai bu dung 1 lan +75 xu")
+	expect(state.pendingReceipts["p_crash_1"] == nil, "da xoa pending sau phuc hoi")
+
+	-- Rejoin them lan nua hoac replay cung receipt khong bu lan 2
+	local count2, refund2 = ReceiptRecovery.reconcilePendingOnLoad(state, function()
+		return true
+	end)
+	local committed2, isFresh2 = ReceiptRecovery.commit(state, "p_crash_1", "row_hotpot_bomb", function()
+		return true
+	end)
+	expect(count2 == 0 and refund2 == 0 and committed2 and not isFresh2 and state.coins == 195, "khong duoc bu hoac cap thuong lan 2")
+end)
+
+test("ReceiptRecovery: hieu ung thanh cong chi xoa pending (0 xu bu); that bai chi bu 75 xu khi luu ben vung", function()
+	local state: ReceiptRecovery.RecoveryState = {
+		coins = 50,
+		processedReceipts = {},
+		pendingReceipts = {},
+	}
+	ReceiptRecovery.commit(state, "p_ok", "teacher_ticket", function()
+		return true
+	end)
+	local rOk = ReceiptRecovery.completeOrRefund(state, "p_ok", true, function()
+		return true
+	end)
+	expect(rOk.outcome == "effect" and rOk.refundedCoins == 0 and state.coins == 50, "hieu ung thanh cong khong cong bu 75 xu")
+	expect(state.pendingReceipts["p_ok"] == nil, "da xoa pending sau hieu ung")
+
+	-- Hieu ung loi + luu that bai -> giu pending, khong mat xu; lan rejoin sau luu thanh cong se bu dung 75 xu
+	ReceiptRecovery.commit(state, "p_fail", "row_hotpot_bomb", function()
+		return true
+	end)
+	local rFailUnsaved = ReceiptRecovery.completeOrRefund(state, "p_fail", false, function()
+		return false
+	end)
+	expect(rFailUnsaved.saved == false and state.coins == 50 and state.pendingReceipts["p_fail"] == "row_hotpot_bomb", "luu loi giu pending cho rejoin")
+
+	local recCount, recRefund = ReceiptRecovery.reconcilePendingOnLoad(state, function()
+		return true
+	end)
+	expect(recCount == 1 and recRefund == 75 and state.coins == 125, "rejoin phuc hoi dung 75 xu va giu ben vung")
 end)
 
 print(string.format("Luau tests: %d passed, %d failed", passed, failed))

@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
+local ReceiptRecovery = require(Shared:WaitForChild("ReceiptRecovery"))
 local DataProfileService = require(script.Parent:WaitForChild("DataProfileService"))
 
 type ReceiptInfo = GameTypes.ReceiptInfo
@@ -31,6 +32,7 @@ local MonetizationService = {}
 local ownedPassesCache: { [string]: boolean } = {}
 local processedReceiptIds: { [string]: boolean } = {}
 local processedReceiptOrder: { string } = {}
+local receiptBusy: { [number]: boolean } = {}
 local MAX_RECEIPT_CACHE = 500
 local callbacksRef: PurchaseCallbacks? = nil
 
@@ -122,20 +124,19 @@ local function executeDevProductEffect(player: Player, productKey: string, fromR
 			cb.notifyPlayer(player, "🌶️ Đã thả Nồi Lẩu Siêu Cay sang bàn đối thủ trong lớp!")
 			return true
 		end
+		-- Khi từ biên lai thật, trả false để nhánh ProcessReceipt chốt hoàn đúng +75 Xu + xóa PendingReceipts nguyên tử 1 lần duy nhất
 		if fromRealReceipt then
-			cb.refundFailedDevProduct(player, 75, "🌶️ Đúng lúc giờ ra chơi/soi lớp! Đã hoàn +75 Xu Quậy Phá thay thế!")
-			return true
+			return false
 		end
 		return false
 	elseif productKey == "instant_hallway_pardon" then
 		if cb.isPlayerInHallway(player) then
 			cb.grantHallwayPardon(player)
 			cb.notifyPlayer(player, "📜 Đã dùng Thẻ Ân Xá! Quay trở lại bàn học ngay lập tức!")
-		else
-			-- Người chơi hết án phạt đúng lúc xác nhận hộp thoại Robux -> hoàn thưởng công bằng thay vì nuốt giao dịch
-			cb.grantHallwayPardon(player)
+			return true
 		end
-		return true
+		-- Đã hết phạt hành lang hoặc đang làm Giám Thị -> trả false để ProcessReceipt chốt hoàn +75 Xu (không nhân VIP) qua resolvePendingReceipt
+		return false
 	end
 	return false
 end
@@ -213,7 +214,44 @@ function MonetizationService.handleClientPurchaseRequest(player: Player, kind: u
 	end
 end
 
+function MonetizationService.reconcilePlayerReceipts(player: Player)
+	local cb = callbacksRef
+	if not cb or player.Parent == nil then
+		return
+	end
+	local uid = player.UserId
+	local waited = 0.0
+	while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
+		task.wait(0.25)
+		waited += 0.25
+	end
+	if player.Parent == nil then
+		return
+	end
+	-- Dùng chung khóa receiptBusy[uid] với ProcessReceipt để loại trừ hoàn toàn race condition.
+	local busyWait = 0.0
+	while player.Parent ~= nil and receiptBusy[uid] and busyWait < 6.0 do
+		task.wait(0.1)
+		busyWait += 0.1
+	end
+	if player.Parent == nil or receiptBusy[uid] then
+		return
+	end
+	receiptBusy[uid] = true
+	local okRec, recoveredCount, totalRefunded = pcall(function()
+		return DataProfileService.reconcilePendingReceipts(player)
+	end)
+	receiptBusy[uid] = nil
+	if okRec and recoveredCount > 0 and totalRefunded > 0 then
+		cb.notifyPlayer(
+			player,
+			string.format("🛡️ Đã khôi phục %d giao dịch bị gián đoạn ở phiên trước (+%d Xu Quậy Phá)!", recoveredCount, totalRefunded)
+		)
+	end
+end
+
 function MonetizationService.cleanupPlayer(player: Player)
+	receiptBusy[player.UserId] = nil
 	local prefix = tostring(player.UserId) .. ":"
 	for k, _ in pairs(ownedPassesCache) do
 		if string.sub(k, 1, #prefix) == prefix then
@@ -247,7 +285,6 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 		end
 	end)
 
-	local receiptBusy: { [number]: boolean } = {}
 	MarketplaceService.ProcessReceipt = function(receiptInfo: ReceiptInfo): Enum.ProductPurchaseDecision
 		local purchaseId = receiptInfo.PurchaseId
 		local userId = receiptInfo.PlayerId
@@ -285,23 +322,26 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 
 			for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
 				if item.assetId > 0 and item.assetId == productId then
-					-- Commit biên lai nguyên tử trên DataStore TRƯỚC để chống double-grant khi retry chéo server
-					local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
+					-- Commit biên lai + đánh dấu PendingReceipts nguyên tử trên DataStore TRƯỚC để chống double-grant và phục hồi nếu server sập giữa chừng
+					local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId, key)
 					if not committed then
 						return Enum.ProductPurchaseDecision.NotProcessedYet
 					end
 					recordProcessedReceipt(purchaseId)
 					if isFresh then
-						local coinsBefore = DataProfileService.getProfile(player).PrankCoins
 						local execOk, granted = pcall(executeDevProductEffect, player, key, true)
-						if not execOk or not granted then
+						if execOk and granted then
+							DataProfileService.resolvePendingReceipt(player, purchaseId, 0)
+						else
 							if not execOk then
 								warn("[MonetizationService] Loi executeDevProductEffect (" .. key .. "): " .. tostring(granted))
 							end
-							callbacks.refundFailedDevProduct(player, 75, "🛡️ Hiệu ứng tạm bị gián đoạn! Đã hoàn +75 Xu Quậy Phá thay thế!")
-							task.spawn(DataProfileService.saveProfile, player, false)
-						elseif DataProfileService.getProfile(player).PrankCoins ~= coinsBefore then
-							task.spawn(DataProfileService.saveProfile, player, false)
+							local savedRefund = DataProfileService.resolvePendingReceipt(player, purchaseId, ReceiptRecovery.REFUND_COINS)
+							if savedRefund then
+								callbacks.notifyPlayer(player, "🛡️ Hiệu ứng tạm bị gián đoạn! Đã hoàn +75 Xu Quậy Phá thay thế!")
+							else
+								callbacks.notifyPlayer(player, "🛡️ Hiệu ứng tạm bị gián đoạn! Hệ thống sẽ tự cộng bù +75 Xu ngay khi hồ sơ đồng bộ lại!")
+							end
 						end
 					end
 					return Enum.ProductPurchaseDecision.PurchaseGranted

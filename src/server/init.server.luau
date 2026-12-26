@@ -73,7 +73,7 @@ MonetizationService.init({
 		RoundAndEvidenceService.grantHallwayPardon(player)
 	end,
 	refundFailedDevProduct = function(player: Player, coins: number, reasonMsg: string)
-		DataProfileService.addCoins(player, coins, MonetizationService.hasGamepass(player, "royal_snack_pack"))
+		DataProfileService.addCoins(player, coins, false)
 		toastNotifyRemote:FireClient(player, reasonMsg)
 	end,
 	onGamepassUnlocked = function(player: Player, passKey: string)
@@ -109,6 +109,7 @@ local function onPlayerSetup(player: Player)
 	disconnectPlayerConnections(player.UserId)
 	TeacherController.enqueuePlayer(player)
 	MonetizationService.preloadPlayerPasses(player)
+	task.spawn(MonetizationService.reconcilePlayerReceipts, player)
 
 	local conns: { RBXScriptConnection } = {}
 	playerConnections[player.UserId] = conns

@@ -1847,10 +1847,9 @@ function RoundAndEvidenceService.grantHallwayPardon(player: Player)
 	end
 	local slot = desks[dIdx]
 	if slot.inHallwayUntil <= os.clock() then
-		-- Hoàn thưởng công bằng nếu người chơi hết phạt ngay trong lúc xác nhận thanh toán Robux
-		local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
-		DataProfileService.addCoins(player, 60, has2x)
-		notifyPlayer(player, "📜 Bạn vừa tự vào lớp xong! Đã hoàn thưởng +60 Xu Quậy Phá thay thế!")
+		-- Hoàn thưởng công bằng (không nhân đôi VIP) nếu được gọi trực tiếp khi người chơi vừa tự vào lớp xong
+		DataProfileService.addCoins(player, 75, false)
+		notifyPlayer(player, "📜 Bạn vừa tự vào lớp xong! Đã hoàn thưởng +75 Xu Quậy Phá thay thế!")
 		return
 	end
 	RagdollService.cancelPendingLaunch(player.UserId)

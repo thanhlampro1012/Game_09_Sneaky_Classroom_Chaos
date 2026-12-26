@@ -81,6 +81,7 @@ export type PlayerSavedProfile = {
 	SchemaVersion: number,
 	SessionLock: SessionLock?,
 	ProcessedReceipts: { string },
+	PendingReceipts: { [string]: string },
 	PrankCoins: number,
 	TotalScore: number,
 	FriendsFramed: number,

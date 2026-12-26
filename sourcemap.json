@@ -35,6 +35,13 @@
               ]
             },
             {
+              "name": "ReceiptRecovery",
+              "className": "ModuleScript",
+              "filePaths": [
+                "src/shared/ReceiptRecovery.luau"
+              ]
+            },
+            {
               "name": "RemoteNames",
               "className": "ModuleScript",
               "filePaths": [

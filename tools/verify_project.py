@@ -46,6 +46,7 @@ REQUIRED_FILES = [
     "src/shared/RemoteNames.luau",
     "src/shared/GameConfig.luau",
     "src/shared/MonetizationConfig.luau",
+    "src/shared/ReceiptRecovery.luau",
     "src/server/ClassroomBuilder.luau",
     "src/server/SecurityGuard.luau",
     "src/server/DataProfileService.luau",

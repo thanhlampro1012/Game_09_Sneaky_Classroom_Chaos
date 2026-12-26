@@ -1,7 +1,7 @@
 <roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
   <External>null</External>
   <External>nil</External>
-  <Item class="Workspace" referent="RBX900900187">
+  <Item class="Workspace" referent="RBX900900188">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>
@@ -4573,7 +4573,7 @@
     </Item>
   </Item>
   </Item>
-  <Item class="Lighting" referent="RBX900900188">
+  <Item class="Lighting" referent="RBX900900189">
     <Properties>
       <string name="Name">Lighting</string>
       <float name="Brightness">2.4</float>
@@ -4582,11 +4582,11 @@
       <Color3 name="OutdoorAmbient"><R>0.647059</R><G>0.686275</G><B>0.745098</B></Color3>
     </Properties>
   </Item>
-  <Item class="ReplicatedStorage" referent="RBX900900189">
+  <Item class="ReplicatedStorage" referent="RBX900900190">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="RBX900900173">
+    <Item class="Folder" referent="RBX900900174">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
@@ -4982,6 +4982,7 @@ export type PlayerSavedProfile = {
 	SchemaVersion: number,
 	SessionLock: SessionLock?,
 	ProcessedReceipts: { string },
+	PendingReceipts: { [string]: string },
 	PrankCoins: number,
 	TotalScore: number,
 	FriendsFramed: number,
@@ -5179,6 +5180,133 @@ return table.freeze(MonetizationConfig)
     </Item>
     <Item class="ModuleScript" referent="RBX900900172">
       <Properties>
+        <string name="Name">ReceiptRecovery</string>
+        <ProtectedString name="Source"><![CDATA[--!strict
+-- Chính sách theo dõi và phục hồi biên lai đang xử lý thuần cho Game 09 (dùng chung cho server và unit test Lune).
+
+local ReceiptRecovery = {}
+
+ReceiptRecovery.REFUND_COINS = 75
+ReceiptRecovery.MAX_PENDING = 20
+
+export type RecoveryState = {
+	coins: number,
+	processedReceipts: { [string]: boolean },
+	pendingReceipts: { [string]: string },
+}
+
+export type ResolutionResult = {
+	outcome: "effect" | "refunded" | "noop",
+	refundedCoins: number,
+	saved: boolean,
+}
+
+-- Lọc dữ liệu PendingReceipts đọc từ DataStore để chống key/value bẩn hoặc phình to.
+function ReceiptRecovery.sanitizePending(raw: unknown): { [string]: string }
+	local out: { [string]: string } = {}
+	if type(raw) ~= "table" then
+		return out
+	end
+	local count = 0
+	for k, v in pairs(raw :: { [unknown]: unknown }) do
+		if count >= ReceiptRecovery.MAX_PENDING then
+			break
+		end
+		if type(k) == "string" and #k > 0 and #k <= 128 and type(v) == "string" and #v > 0 and #v <= 64 then
+			out[k] = v
+			count += 1
+		end
+	end
+	return out
+end
+
+-- Ghi đồng thời biên lai đã nhận và trạng thái chờ thực thi hiệu ứng (commit nguyên tử).
+function ReceiptRecovery.commit(
+	state: RecoveryState,
+	purchaseId: string,
+	productKey: string,
+	persistFn: () -> boolean
+): (boolean, boolean)
+	if purchaseId == "" or productKey == "" then
+		return false, false
+	end
+	if state.processedReceipts[purchaseId] == true then
+		return true, false
+	end
+	state.processedReceipts[purchaseId] = true
+	state.pendingReceipts[purchaseId] = productKey
+	if not persistFn() then
+		state.processedReceipts[purchaseId] = nil
+		state.pendingReceipts[purchaseId] = nil
+		return false, false
+	end
+	return true, true
+end
+
+-- Chốt kết quả sau khi chạy hiệu ứng: hiệu ứng OK -> chỉ xóa pending; thất bại -> hoàn đúng 75 xu 1 lần + lưu bền vững.
+function ReceiptRecovery.completeOrRefund(
+	state: RecoveryState,
+	purchaseId: string,
+	effectApplied: boolean,
+	persistFn: () -> boolean
+): ResolutionResult
+	local pendingKey = state.pendingReceipts[purchaseId]
+	if pendingKey == nil then
+		return { outcome = "noop", refundedCoins = 0, saved = true }
+	end
+	state.pendingReceipts[purchaseId] = nil
+	if effectApplied then
+		local ok = persistFn()
+		if not ok then
+			-- Đã áp dụng hiệu ứng thành công trên phiên hiện tại -> vẫn giữ xóa pending trong bộ nhớ để lần save sau đồng bộ, không hoàn xu trùng.
+			return { outcome = "effect", refundedCoins = 0, saved = false }
+		end
+		return { outcome = "effect", refundedCoins = 0, saved = true }
+	end
+	-- Hiệu ứng thất bại: bù đúng REFUND_COINS một lần duy nhất; nếu lưu lỗi thì khôi phục pending để rejoin bù lại đúng 1 lần.
+	state.coins += ReceiptRecovery.REFUND_COINS
+	local ok = persistFn()
+	if not ok then
+		state.coins = math.max(0, state.coins - ReceiptRecovery.REFUND_COINS)
+		state.pendingReceipts[purchaseId] = pendingKey
+		return { outcome = "refunded", refundedCoins = 0, saved = false }
+	end
+	return { outcome = "refunded", refundedCoins = ReceiptRecovery.REFUND_COINS, saved = true }
+end
+
+-- Phục hồi mọi biên lai còn treo từ phiên trước bị ngắt (server crash sau commitReceipt) đúng 1 lần khi rejoin.
+function ReceiptRecovery.reconcilePendingOnLoad(state: RecoveryState, persistFn: () -> boolean): (number, number)
+	local keys: { string } = {}
+	for rid in pairs(state.pendingReceipts) do
+		table.insert(keys, rid)
+	end
+	if #keys == 0 then
+		return 0, 0
+	end
+	table.sort(keys)
+	local backup: { [string]: string } = {}
+	for _, rid in ipairs(keys) do
+		backup[rid] = state.pendingReceipts[rid]
+		state.pendingReceipts[rid] = nil
+	end
+	local totalRefund = #keys * ReceiptRecovery.REFUND_COINS
+	state.coins += totalRefund
+	if not persistFn() then
+		state.coins = math.max(0, state.coins - totalRefund)
+		for rid, pkey in pairs(backup) do
+			state.pendingReceipts[rid] = pkey
+		end
+		return 0, 0
+	end
+	return #keys, totalRefund
+end
+
+return ReceiptRecovery
+]]></ProtectedString>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="RBX900900173">
+      <Properties>
         <string name="Name">RemoteNames</string>
         <ProtectedString name="Source"><![CDATA[--!strict
 -- src/shared/RemoteNames.luau
@@ -5207,11 +5335,11 @@ return table.freeze(RemoteNames)
     </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="RBX900900190">
+  <Item class="ServerScriptService" referent="RBX900900191">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="RBX900900181">
+    <Item class="Script" referent="RBX900900182">
       <Properties>
         <string name="Name">Server</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -5289,7 +5417,7 @@ MonetizationService.init({
 		RoundAndEvidenceService.grantHallwayPardon(player)
 	end,
 	refundFailedDevProduct = function(player: Player, coins: number, reasonMsg: string)
-		DataProfileService.addCoins(player, coins, MonetizationService.hasGamepass(player, "royal_snack_pack"))
+		DataProfileService.addCoins(player, coins, false)
 		toastNotifyRemote:FireClient(player, reasonMsg)
 	end,
 	onGamepassUnlocked = function(player: Player, passKey: string)
@@ -5325,6 +5453,7 @@ local function onPlayerSetup(player: Player)
 	disconnectPlayerConnections(player.UserId)
 	TeacherController.enqueuePlayer(player)
 	MonetizationService.preloadPlayerPasses(player)
+	task.spawn(MonetizationService.reconcilePlayerReceipts, player)
 
 	local conns: { RBXScriptConnection } = {}
 	playerConnections[player.UserId] = conns
@@ -5440,7 +5569,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 end)
 ]]></ProtectedString>
       </Properties>
-    <Item class="ModuleScript" referent="RBX900900174">
+    <Item class="ModuleScript" referent="RBX900900175">
       <Properties>
         <string name="Name">ClassroomBuilder</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -5835,7 +5964,7 @@ return table.freeze(ClassroomBuilder)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900175">
+    <Item class="ModuleScript" referent="RBX900900176">
       <Properties>
         <string name="Name">DataProfileService</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -5851,6 +5980,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
+local ReceiptRecovery = require(Shared:WaitForChild("ReceiptRecovery"))
 
 type PlayerSavedProfile = GameTypes.PlayerSavedProfile
 type SessionLock = GameTypes.SessionLock
@@ -5882,6 +6012,8 @@ local loadStateByUser: { [number]: LoadState } = {}
 local lockOwnedByUser: { [number]: boolean } = {}
 local writingByUser: { [number]: boolean } = {}
 local closingByUser: { [number]: boolean } = {}
+local diskPendingIdsByUser: { [number]: { string } } = {}
+local resolvedReceiptsByUser: { [number]: { [string]: boolean? } } = {}
 local pendingCoinDeltaByUser: { [number]: number } = {}
 local pendingPrefsByUser: { [number]: { [string]: boolean } } = {}
 local pendingEquippedSkinByUser: { [number]: string } = {}
@@ -5936,6 +6068,7 @@ local function createDefaultProfile(): PlayerSavedProfile
 		SchemaVersion = SCHEMA_VERSION,
 		SessionLock = nil,
 		ProcessedReceipts = {},
+		PendingReceipts = {},
 		PrankCoins = INITIAL_COINS,
 		TotalScore = 0,
 		FriendsFramed = 0,
@@ -6011,6 +6144,8 @@ local function sanitizeProfile(raw: unknown): PlayerSavedProfile
 		clean.ProcessedReceipts = mergeReceipts(rawReceipts, {})
 	end
 
+	clean.PendingReceipts = ReceiptRecovery.sanitizePending(tbl.PendingReceipts)
+
 	clean.SchemaVersion = SCHEMA_VERSION
 	clean.SessionLock = nil
 
@@ -6051,6 +6186,7 @@ local function cloneProfile(src: PlayerSavedProfile): PlayerSavedProfile
 		SchemaVersion = SCHEMA_VERSION,
 		SessionLock = lockCopy,
 		ProcessedReceipts = mergeReceipts(src.ProcessedReceipts, {}),
+		PendingReceipts = ReceiptRecovery.sanitizePending(src.PendingReceipts),
 		PrankCoins = src.PrankCoins,
 		TotalScore = src.TotalScore,
 		FriendsFramed = src.FriendsFramed,
@@ -6259,6 +6395,11 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 			end
 		end
 		diskProfile.ProcessedReceipts = mergeReceipts(diskProfile.ProcessedReceipts, cur.ProcessedReceipts)
+		for rid, pkey in pairs(cur.PendingReceipts) do
+			if diskProfile.PendingReceipts[rid] == nil then
+				diskProfile.PendingReceipts[rid] = pkey
+			end
+		end
 		if pendingSkin and VALID_DESK_SKINS[pendingSkin] == true and diskProfile.OwnedDeskSkins[pendingSkin] == true then
 			diskProfile.EquippedDeskSkin = pendingSkin
 		elseif cur.EquippedDeskSkin ~= "classic_wood" and diskProfile.OwnedDeskSkins[cur.EquippedDeskSkin] == true then
@@ -6281,6 +6422,15 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 			and (diskProfile.ClientPrefs.disableHighlights == true)
 			and (diskProfile.ClientPrefs.reduceMotion == true)
 	end
+
+	-- Chụp đúng danh sách biên lai pending sót từ đĩa (phiên trước bị sập), tách biệt hoàn toàn với biên lai mới sinh trong phiên hiện tại.
+	local loadedPendingIds: { string } = {}
+	for rid in pairs(diskProfile.PendingReceipts) do
+		table.insert(loadedPendingIds, rid)
+	end
+	table.sort(loadedPendingIds)
+	diskPendingIdsByUser[userId] = loadedPendingIds
+	resolvedReceiptsByUser[userId] = {}
 
 	profiles[userId] = diskProfile
 	loadStateByUser[userId] = "loaded"
@@ -6316,17 +6466,19 @@ function DataProfileService.hasProcessedReceipt(player: Player, purchaseId: stri
 	return table.find(prof.ProcessedReceipts, purchaseId) ~= nil
 end
 
-function DataProfileService.commitReceipt(player: Player, purchaseId: string): (boolean, boolean)
+function DataProfileService.commitReceipt(player: Player, purchaseId: string, productKey: string?): (boolean, boolean)
 	if purchaseId == "" then
 		return false, false
 	end
 	local uid = player.UserId
 	local prof = profiles[uid]
+	local pendingKey = if type(productKey) == "string" and #productKey > 0 then productKey else "devproduct"
 	if prof and table.find(prof.ProcessedReceipts, purchaseId) ~= nil then
 		return true, false
 	end
 	if not dataStore and IS_STUDIO and prof then
 		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		prof.PendingReceipts[purchaseId] = pendingKey
 		return true, true
 	end
 	if not DataProfileService.canPersist(player) or not prof then
@@ -6389,6 +6541,14 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 				merged.DailyStreak = prev.DailyStreak
 			end
 			merged.ProcessedReceipts = mergeReceipts(mergeReceipts(prev.ProcessedReceipts, merged.ProcessedReceipts), { purchaseId })
+			merged.PendingReceipts = ReceiptRecovery.sanitizePending(merged.PendingReceipts)
+			local resolvedMap = resolvedReceiptsByUser[uid]
+			for rid, pkey in pairs(prev.PendingReceipts) do
+				if merged.PendingReceipts[rid] == nil and not (resolvedMap and resolvedMap[rid]) then
+					merged.PendingReceipts[rid] = pkey
+				end
+			end
+			merged.PendingReceipts[purchaseId] = pendingKey
 			merged.SchemaVersion = SCHEMA_VERSION
 			merged.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
 			return merged
@@ -6407,9 +6567,100 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 	end
 	if ok and errOrRes ~= nil then
 		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		prof.PendingReceipts[purchaseId] = pendingKey
 		return true, true
 	end
 	return false, false
+end
+
+-- Chốt biên lai đang chờ: xóa PendingReceipts[purchaseId], cộng xu bù (nếu thất bại, không nhân đôi VIP) và lưu đồng bộ (chờ write đang chạy).
+function DataProfileService.resolvePendingReceipt(player: Player, purchaseId: string, refundCoins: number): boolean
+	local uid = player.UserId
+	local prof = profiles[uid]
+	if not prof or purchaseId == "" then
+		return false
+	end
+	local prevKey = prof.PendingReceipts[purchaseId]
+	if prevKey == nil then
+		return true
+	end
+	prof.PendingReceipts[purchaseId] = nil
+	local resMap = resolvedReceiptsByUser[uid]
+	if not resMap then
+		resMap = {}
+		resolvedReceiptsByUser[uid] = resMap
+	end
+	resMap[purchaseId] = true
+	local cleanRefund = if refundCoins > 0 then math.floor(refundCoins) else 0
+	if cleanRefund > 0 then
+		prof.PrankCoins += cleanRefund
+		DataProfileService.syncLeaderstats(player)
+	end
+	if not dataStore and IS_STUDIO then
+		return true
+	end
+	local savedOk = DataProfileService.saveProfile(player, false, true)
+	if not savedOk and cleanRefund > 0 then
+		-- Chưa lưu được hoàn xu -> hoàn nguyên trong RAM và giữ lại PendingReceipts để lần rejoin sau phục hồi đúng 1 lần.
+		prof.PrankCoins = math.max(0, prof.PrankCoins - cleanRefund)
+		prof.PendingReceipts[purchaseId] = prevKey
+		resMap[purchaseId] = nil
+		DataProfileService.syncLeaderstats(player)
+	end
+	return savedOk
+end
+
+-- Tự động phục hồi CHỈ các biên lai bị ngắt từ phiên trước (chụp lúc loadProfile), tránh mọi race với ProcessReceipt hiện tại.
+function DataProfileService.reconcilePendingReceipts(player: Player): (number, number)
+	local uid = player.UserId
+	local prof = profiles[uid]
+	if not prof or (not DataProfileService.canPersist(player) and not IS_STUDIO) then
+		return 0, 0
+	end
+	local snapshotIds = diskPendingIdsByUser[uid]
+	if not snapshotIds or #snapshotIds == 0 then
+		return 0, 0
+	end
+	diskPendingIdsByUser[uid] = nil
+
+	local pendingIds: { string } = {}
+	for _, rid in ipairs(snapshotIds) do
+		if prof.PendingReceipts[rid] ~= nil then
+			table.insert(pendingIds, rid)
+		end
+	end
+	if #pendingIds == 0 then
+		return 0, 0
+	end
+
+	local resMap = resolvedReceiptsByUser[uid]
+	if not resMap then
+		resMap = {}
+		resolvedReceiptsByUser[uid] = resMap
+	end
+	local backup: { [string]: string } = {}
+	for _, rid in ipairs(pendingIds) do
+		backup[rid] = prof.PendingReceipts[rid]
+		prof.PendingReceipts[rid] = nil
+		resMap[rid] = true
+	end
+	local totalRefund = #pendingIds * ReceiptRecovery.REFUND_COINS
+	prof.PrankCoins += totalRefund
+	DataProfileService.syncLeaderstats(player)
+	if dataStore then
+		local savedOk = DataProfileService.saveProfile(player, false, true)
+		if not savedOk then
+			prof.PrankCoins = math.max(0, prof.PrankCoins - totalRefund)
+			for rid, pkey in pairs(backup) do
+				prof.PendingReceipts[rid] = pkey
+				resMap[rid] = nil
+			end
+			diskPendingIdsByUser[uid] = pendingIds
+			DataProfileService.syncLeaderstats(player)
+			return 0, 0
+		end
+	end
+	return #pendingIds, totalRefund
 end
 
 -- Điểm danh hàng ngày (1 lần/ngày UTC, chuỗi 1..7 ngày thưởng 40..130 Xu Quậy Phá)
@@ -6541,23 +6792,26 @@ function DataProfileService.spendCoins(player: Player, cost: number): boolean
 	return true
 end
 
-local function saveProfileByUserId(userId: number, releaseLock: boolean?)
+local function saveProfileByUserId(userId: number, releaseLock: boolean?, waitForWrite: boolean?): boolean
 	if not dataStore or userId <= 0 then
-		return
+		return false
 	end
 	if writingByUser[userId] then
-		if not releaseLock then
-			return
+		if not releaseLock and not waitForWrite then
+			return false
 		end
-		local waitDeadline = os.clock() + 12.0
+		local waitDeadline = os.clock() + (if releaseLock == true then 12.0 else 6.0)
 		while writingByUser[userId] and os.clock() < waitDeadline do
 			task.wait(0.05)
+		end
+		if writingByUser[userId] then
+			return false
 		end
 	end
 	local profile = profiles[userId]
 	-- Chống ghi đè mất dữ liệu gốc nếu lần UpdateAsync chiếm khóa ban đầu chưa hoàn tất hoặc không giữ khóa
 	if not profile or loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
-		return
+		return false
 	end
 
 	writingByUser[userId] = true
@@ -6608,6 +6862,7 @@ local function saveProfileByUserId(userId: number, releaseLock: boolean?)
 				merged.DailyStreak = prev.DailyStreak
 			end
 			merged.ProcessedReceipts = mergeReceipts(prev.ProcessedReceipts, merged.ProcessedReceipts)
+			merged.PendingReceipts = ReceiptRecovery.sanitizePending(merged.PendingReceipts)
 			merged.SchemaVersion = SCHEMA_VERSION
 			merged.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
 			return merged
@@ -6618,10 +6873,11 @@ local function saveProfileByUserId(userId: number, releaseLock: boolean?)
 	if lockStolen or (ok and releaseLock == true) then
 		lockOwnedByUser[userId] = false
 	end
+	return ok and not lockStolen
 end
 
-function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
-	saveProfileByUserId(player.UserId, releaseLock)
+function DataProfileService.saveProfile(player: Player, releaseLock: boolean?, waitForWrite: boolean?): boolean
+	return saveProfileByUserId(player.UserId, releaseLock, waitForWrite)
 end
 
 function DataProfileService.releaseProfile(player: Player)
@@ -6633,6 +6889,8 @@ function DataProfileService.releaseProfile(player: Player)
 	lockOwnedByUser[uid] = nil
 	writingByUser[uid] = nil
 	closingByUser[uid] = nil
+	diskPendingIdsByUser[uid] = nil
+	resolvedReceiptsByUser[uid] = nil
 	pendingCoinDeltaByUser[uid] = nil
 	pendingPrefsByUser[uid] = nil
 	pendingEquippedSkinByUser[uid] = nil
@@ -6697,7 +6955,7 @@ return table.freeze(DataProfileService)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900176">
+    <Item class="ModuleScript" referent="RBX900900177">
       <Properties>
         <string name="Name">MonetizationService</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -6712,6 +6970,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
+local ReceiptRecovery = require(Shared:WaitForChild("ReceiptRecovery"))
 local DataProfileService = require(script.Parent:WaitForChild("DataProfileService"))
 
 type ReceiptInfo = GameTypes.ReceiptInfo
@@ -6733,6 +6992,7 @@ local MonetizationService = {}
 local ownedPassesCache: { [string]: boolean } = {}
 local processedReceiptIds: { [string]: boolean } = {}
 local processedReceiptOrder: { string } = {}
+local receiptBusy: { [number]: boolean } = {}
 local MAX_RECEIPT_CACHE = 500
 local callbacksRef: PurchaseCallbacks? = nil
 
@@ -6824,20 +7084,19 @@ local function executeDevProductEffect(player: Player, productKey: string, fromR
 			cb.notifyPlayer(player, "🌶️ Đã thả Nồi Lẩu Siêu Cay sang bàn đối thủ trong lớp!")
 			return true
 		end
+		-- Khi từ biên lai thật, trả false để nhánh ProcessReceipt chốt hoàn đúng +75 Xu + xóa PendingReceipts nguyên tử 1 lần duy nhất
 		if fromRealReceipt then
-			cb.refundFailedDevProduct(player, 75, "🌶️ Đúng lúc giờ ra chơi/soi lớp! Đã hoàn +75 Xu Quậy Phá thay thế!")
-			return true
+			return false
 		end
 		return false
 	elseif productKey == "instant_hallway_pardon" then
 		if cb.isPlayerInHallway(player) then
 			cb.grantHallwayPardon(player)
 			cb.notifyPlayer(player, "📜 Đã dùng Thẻ Ân Xá! Quay trở lại bàn học ngay lập tức!")
-		else
-			-- Người chơi hết án phạt đúng lúc xác nhận hộp thoại Robux -> hoàn thưởng công bằng thay vì nuốt giao dịch
-			cb.grantHallwayPardon(player)
+			return true
 		end
-		return true
+		-- Đã hết phạt hành lang hoặc đang làm Giám Thị -> trả false để ProcessReceipt chốt hoàn +75 Xu (không nhân VIP) qua resolvePendingReceipt
+		return false
 	end
 	return false
 end
@@ -6915,7 +7174,44 @@ function MonetizationService.handleClientPurchaseRequest(player: Player, kind: u
 	end
 end
 
+function MonetizationService.reconcilePlayerReceipts(player: Player)
+	local cb = callbacksRef
+	if not cb or player.Parent == nil then
+		return
+	end
+	local uid = player.UserId
+	local waited = 0.0
+	while player.Parent ~= nil and DataProfileService.isLoading(player) and waited < 12.0 do
+		task.wait(0.25)
+		waited += 0.25
+	end
+	if player.Parent == nil then
+		return
+	end
+	-- Dùng chung khóa receiptBusy[uid] với ProcessReceipt để loại trừ hoàn toàn race condition.
+	local busyWait = 0.0
+	while player.Parent ~= nil and receiptBusy[uid] and busyWait < 6.0 do
+		task.wait(0.1)
+		busyWait += 0.1
+	end
+	if player.Parent == nil or receiptBusy[uid] then
+		return
+	end
+	receiptBusy[uid] = true
+	local okRec, recoveredCount, totalRefunded = pcall(function()
+		return DataProfileService.reconcilePendingReceipts(player)
+	end)
+	receiptBusy[uid] = nil
+	if okRec and recoveredCount > 0 and totalRefunded > 0 then
+		cb.notifyPlayer(
+			player,
+			string.format("🛡️ Đã khôi phục %d giao dịch bị gián đoạn ở phiên trước (+%d Xu Quậy Phá)!", recoveredCount, totalRefunded)
+		)
+	end
+end
+
 function MonetizationService.cleanupPlayer(player: Player)
+	receiptBusy[player.UserId] = nil
 	local prefix = tostring(player.UserId) .. ":"
 	for k, _ in pairs(ownedPassesCache) do
 		if string.sub(k, 1, #prefix) == prefix then
@@ -6949,7 +7245,6 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 		end
 	end)
 
-	local receiptBusy: { [number]: boolean } = {}
 	MarketplaceService.ProcessReceipt = function(receiptInfo: ReceiptInfo): Enum.ProductPurchaseDecision
 		local purchaseId = receiptInfo.PurchaseId
 		local userId = receiptInfo.PlayerId
@@ -6987,23 +7282,26 @@ function MonetizationService.init(callbacks: PurchaseCallbacks)
 
 			for key, item in pairs(MonetizationConfig.DEV_PRODUCTS) do
 				if item.assetId > 0 and item.assetId == productId then
-					-- Commit biên lai nguyên tử trên DataStore TRƯỚC để chống double-grant khi retry chéo server
-					local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId)
+					-- Commit biên lai + đánh dấu PendingReceipts nguyên tử trên DataStore TRƯỚC để chống double-grant và phục hồi nếu server sập giữa chừng
+					local committed, isFresh = DataProfileService.commitReceipt(player, purchaseId, key)
 					if not committed then
 						return Enum.ProductPurchaseDecision.NotProcessedYet
 					end
 					recordProcessedReceipt(purchaseId)
 					if isFresh then
-						local coinsBefore = DataProfileService.getProfile(player).PrankCoins
 						local execOk, granted = pcall(executeDevProductEffect, player, key, true)
-						if not execOk or not granted then
+						if execOk and granted then
+							DataProfileService.resolvePendingReceipt(player, purchaseId, 0)
+						else
 							if not execOk then
 								warn("[MonetizationService] Loi executeDevProductEffect (" .. key .. "): " .. tostring(granted))
 							end
-							callbacks.refundFailedDevProduct(player, 75, "🛡️ Hiệu ứng tạm bị gián đoạn! Đã hoàn +75 Xu Quậy Phá thay thế!")
-							task.spawn(DataProfileService.saveProfile, player, false)
-						elseif DataProfileService.getProfile(player).PrankCoins ~= coinsBefore then
-							task.spawn(DataProfileService.saveProfile, player, false)
+							local savedRefund = DataProfileService.resolvePendingReceipt(player, purchaseId, ReceiptRecovery.REFUND_COINS)
+							if savedRefund then
+								callbacks.notifyPlayer(player, "🛡️ Hiệu ứng tạm bị gián đoạn! Đã hoàn +75 Xu Quậy Phá thay thế!")
+							else
+								callbacks.notifyPlayer(player, "🛡️ Hiệu ứng tạm bị gián đoạn! Hệ thống sẽ tự cộng bù +75 Xu ngay khi hồ sơ đồng bộ lại!")
+							end
 						end
 					end
 					return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -7025,7 +7323,7 @@ return table.freeze(MonetizationService)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900177">
+    <Item class="ModuleScript" referent="RBX900900178">
       <Properties>
         <string name="Name">RagdollService</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -7282,7 +7580,7 @@ return table.freeze(RagdollService)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900178">
+    <Item class="ModuleScript" referent="RBX900900179">
       <Properties>
         <string name="Name">RoundAndEvidenceService</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -9134,10 +9432,9 @@ function RoundAndEvidenceService.grantHallwayPardon(player: Player)
 	end
 	local slot = desks[dIdx]
 	if slot.inHallwayUntil <= os.clock() then
-		-- Hoàn thưởng công bằng nếu người chơi hết phạt ngay trong lúc xác nhận thanh toán Robux
-		local has2x = MonetizationService.hasGamepass(player, "royal_snack_pack")
-		DataProfileService.addCoins(player, 60, has2x)
-		notifyPlayer(player, "📜 Bạn vừa tự vào lớp xong! Đã hoàn thưởng +60 Xu Quậy Phá thay thế!")
+		-- Hoàn thưởng công bằng (không nhân đôi VIP) nếu được gọi trực tiếp khi người chơi vừa tự vào lớp xong
+		DataProfileService.addCoins(player, 75, false)
+		notifyPlayer(player, "📜 Bạn vừa tự vào lớp xong! Đã hoàn thưởng +75 Xu Quậy Phá thay thế!")
 		return
 	end
 	RagdollService.cancelPendingLaunch(player.UserId)
@@ -9943,7 +10240,7 @@ return table.freeze(RoundAndEvidenceService)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900179">
+    <Item class="ModuleScript" referent="RBX900900180">
       <Properties>
         <string name="Name">SecurityGuard</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -10137,7 +10434,7 @@ return table.freeze(SecurityGuard)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900180">
+    <Item class="ModuleScript" referent="RBX900900181">
       <Properties>
         <string name="Name">TeacherController</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -10708,15 +11005,15 @@ return table.freeze(TeacherController)
     </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="RBX900900191">
+  <Item class="StarterPlayer" referent="RBX900900192">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="RBX900900192">
+    <Item class="StarterPlayerScripts" referent="RBX900900193">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-    <Item class="LocalScript" referent="RBX900900186">
+    <Item class="LocalScript" referent="RBX900900187">
       <Properties>
         <string name="Name">Client</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -10770,7 +11067,7 @@ ClassroomHudController.init({
 })
 ]]></ProtectedString>
       </Properties>
-    <Item class="ModuleScript" referent="RBX900900182">
+    <Item class="ModuleScript" referent="RBX900900183">
       <Properties>
         <string name="Name">ClassroomHudController</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -11328,7 +11625,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	coinsLabel.TextSize = 16
 	coinsLabel.TextScaled = true
 	coinsLabel.TextColor3 = Color3.fromRGB(253, 224, 71)
-	coinsLabel.Text = "🪙 50 Xu"
+	coinsLabel.Text = "🪙 ..."
 	coinsLabel.Parent = topBar
 	local coinsSizeCap = Instance.new("UITextSizeConstraint")
 	coinsSizeCap.MinTextSize = 11
@@ -13128,7 +13425,7 @@ return table.freeze(ClassroomHudController)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900183">
+    <Item class="ModuleScript" referent="RBX900900184">
       <Properties>
         <string name="Name">ClientImpulseHandler</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -13558,7 +13855,7 @@ return table.freeze(ClientImpulseHandler)
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900184">
+    <Item class="ModuleScript" referent="RBX900900185">
       <Properties>
         <string name="Name">HudLayout</string>
         <ProtectedString name="Source"><![CDATA[--!strict
@@ -13660,7 +13957,7 @@ return HudLayout
 ]]></ProtectedString>
       </Properties>
     </Item>
-    <Item class="ModuleScript" referent="RBX900900185">
+    <Item class="ModuleScript" referent="RBX900900186">
       <Properties>
         <string name="Name">WaypointController</string>
         <ProtectedString name="Source"><![CDATA[--!strict

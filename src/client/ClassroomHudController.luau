@@ -553,7 +553,7 @@ function ClassroomHudController.init(remotes: ClientRemotes)
 	coinsLabel.TextSize = 16
 	coinsLabel.TextScaled = true
 	coinsLabel.TextColor3 = Color3.fromRGB(253, 224, 71)
-	coinsLabel.Text = "🪙 50 Xu"
+	coinsLabel.Text = "🪙 ..."
 	coinsLabel.Parent = topBar
 	local coinsSizeCap = Instance.new("UITextSizeConstraint")
 	coinsSizeCap.MinTextSize = 11

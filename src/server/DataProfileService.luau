@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local GameTypes = require(Shared:WaitForChild("GameTypes"))
+local ReceiptRecovery = require(Shared:WaitForChild("ReceiptRecovery"))
 
 type PlayerSavedProfile = GameTypes.PlayerSavedProfile
 type SessionLock = GameTypes.SessionLock
@@ -42,6 +43,8 @@ local loadStateByUser: { [number]: LoadState } = {}
 local lockOwnedByUser: { [number]: boolean } = {}
 local writingByUser: { [number]: boolean } = {}
 local closingByUser: { [number]: boolean } = {}
+local diskPendingIdsByUser: { [number]: { string } } = {}
+local resolvedReceiptsByUser: { [number]: { [string]: boolean? } } = {}
 local pendingCoinDeltaByUser: { [number]: number } = {}
 local pendingPrefsByUser: { [number]: { [string]: boolean } } = {}
 local pendingEquippedSkinByUser: { [number]: string } = {}
@@ -96,6 +99,7 @@ local function createDefaultProfile(): PlayerSavedProfile
 		SchemaVersion = SCHEMA_VERSION,
 		SessionLock = nil,
 		ProcessedReceipts = {},
+		PendingReceipts = {},
 		PrankCoins = INITIAL_COINS,
 		TotalScore = 0,
 		FriendsFramed = 0,
@@ -171,6 +175,8 @@ local function sanitizeProfile(raw: unknown): PlayerSavedProfile
 		clean.ProcessedReceipts = mergeReceipts(rawReceipts, {})
 	end
 
+	clean.PendingReceipts = ReceiptRecovery.sanitizePending(tbl.PendingReceipts)
+
 	clean.SchemaVersion = SCHEMA_VERSION
 	clean.SessionLock = nil
 
@@ -211,6 +217,7 @@ local function cloneProfile(src: PlayerSavedProfile): PlayerSavedProfile
 		SchemaVersion = SCHEMA_VERSION,
 		SessionLock = lockCopy,
 		ProcessedReceipts = mergeReceipts(src.ProcessedReceipts, {}),
+		PendingReceipts = ReceiptRecovery.sanitizePending(src.PendingReceipts),
 		PrankCoins = src.PrankCoins,
 		TotalScore = src.TotalScore,
 		FriendsFramed = src.FriendsFramed,
@@ -419,6 +426,11 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 			end
 		end
 		diskProfile.ProcessedReceipts = mergeReceipts(diskProfile.ProcessedReceipts, cur.ProcessedReceipts)
+		for rid, pkey in pairs(cur.PendingReceipts) do
+			if diskProfile.PendingReceipts[rid] == nil then
+				diskProfile.PendingReceipts[rid] = pkey
+			end
+		end
 		if pendingSkin and VALID_DESK_SKINS[pendingSkin] == true and diskProfile.OwnedDeskSkins[pendingSkin] == true then
 			diskProfile.EquippedDeskSkin = pendingSkin
 		elseif cur.EquippedDeskSkin ~= "classic_wood" and diskProfile.OwnedDeskSkins[cur.EquippedDeskSkin] == true then
@@ -441,6 +453,15 @@ function DataProfileService.loadProfile(player: Player): PlayerSavedProfile
 			and (diskProfile.ClientPrefs.disableHighlights == true)
 			and (diskProfile.ClientPrefs.reduceMotion == true)
 	end
+
+	-- Chụp đúng danh sách biên lai pending sót từ đĩa (phiên trước bị sập), tách biệt hoàn toàn với biên lai mới sinh trong phiên hiện tại.
+	local loadedPendingIds: { string } = {}
+	for rid in pairs(diskProfile.PendingReceipts) do
+		table.insert(loadedPendingIds, rid)
+	end
+	table.sort(loadedPendingIds)
+	diskPendingIdsByUser[userId] = loadedPendingIds
+	resolvedReceiptsByUser[userId] = {}
 
 	profiles[userId] = diskProfile
 	loadStateByUser[userId] = "loaded"
@@ -476,17 +497,19 @@ function DataProfileService.hasProcessedReceipt(player: Player, purchaseId: stri
 	return table.find(prof.ProcessedReceipts, purchaseId) ~= nil
 end
 
-function DataProfileService.commitReceipt(player: Player, purchaseId: string): (boolean, boolean)
+function DataProfileService.commitReceipt(player: Player, purchaseId: string, productKey: string?): (boolean, boolean)
 	if purchaseId == "" then
 		return false, false
 	end
 	local uid = player.UserId
 	local prof = profiles[uid]
+	local pendingKey = if type(productKey) == "string" and #productKey > 0 then productKey else "devproduct"
 	if prof and table.find(prof.ProcessedReceipts, purchaseId) ~= nil then
 		return true, false
 	end
 	if not dataStore and IS_STUDIO and prof then
 		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		prof.PendingReceipts[purchaseId] = pendingKey
 		return true, true
 	end
 	if not DataProfileService.canPersist(player) or not prof then
@@ -549,6 +572,14 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 				merged.DailyStreak = prev.DailyStreak
 			end
 			merged.ProcessedReceipts = mergeReceipts(mergeReceipts(prev.ProcessedReceipts, merged.ProcessedReceipts), { purchaseId })
+			merged.PendingReceipts = ReceiptRecovery.sanitizePending(merged.PendingReceipts)
+			local resolvedMap = resolvedReceiptsByUser[uid]
+			for rid, pkey in pairs(prev.PendingReceipts) do
+				if merged.PendingReceipts[rid] == nil and not (resolvedMap and resolvedMap[rid]) then
+					merged.PendingReceipts[rid] = pkey
+				end
+			end
+			merged.PendingReceipts[purchaseId] = pendingKey
 			merged.SchemaVersion = SCHEMA_VERSION
 			merged.SessionLock = { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
 			return merged
@@ -567,9 +598,100 @@ function DataProfileService.commitReceipt(player: Player, purchaseId: string): (
 	end
 	if ok and errOrRes ~= nil then
 		prof.ProcessedReceipts = mergeReceipts(prof.ProcessedReceipts, { purchaseId })
+		prof.PendingReceipts[purchaseId] = pendingKey
 		return true, true
 	end
 	return false, false
+end
+
+-- Chốt biên lai đang chờ: xóa PendingReceipts[purchaseId], cộng xu bù (nếu thất bại, không nhân đôi VIP) và lưu đồng bộ (chờ write đang chạy).
+function DataProfileService.resolvePendingReceipt(player: Player, purchaseId: string, refundCoins: number): boolean
+	local uid = player.UserId
+	local prof = profiles[uid]
+	if not prof or purchaseId == "" then
+		return false
+	end
+	local prevKey = prof.PendingReceipts[purchaseId]
+	if prevKey == nil then
+		return true
+	end
+	prof.PendingReceipts[purchaseId] = nil
+	local resMap = resolvedReceiptsByUser[uid]
+	if not resMap then
+		resMap = {}
+		resolvedReceiptsByUser[uid] = resMap
+	end
+	resMap[purchaseId] = true
+	local cleanRefund = if refundCoins > 0 then math.floor(refundCoins) else 0
+	if cleanRefund > 0 then
+		prof.PrankCoins += cleanRefund
+		DataProfileService.syncLeaderstats(player)
+	end
+	if not dataStore and IS_STUDIO then
+		return true
+	end
+	local savedOk = DataProfileService.saveProfile(player, false, true)
+	if not savedOk and cleanRefund > 0 then
+		-- Chưa lưu được hoàn xu -> hoàn nguyên trong RAM và giữ lại PendingReceipts để lần rejoin sau phục hồi đúng 1 lần.
+		prof.PrankCoins = math.max(0, prof.PrankCoins - cleanRefund)
+		prof.PendingReceipts[purchaseId] = prevKey
+		resMap[purchaseId] = nil
+		DataProfileService.syncLeaderstats(player)
+	end
+	return savedOk
+end
+
+-- Tự động phục hồi CHỈ các biên lai bị ngắt từ phiên trước (chụp lúc loadProfile), tránh mọi race với ProcessReceipt hiện tại.
+function DataProfileService.reconcilePendingReceipts(player: Player): (number, number)
+	local uid = player.UserId
+	local prof = profiles[uid]
+	if not prof or (not DataProfileService.canPersist(player) and not IS_STUDIO) then
+		return 0, 0
+	end
+	local snapshotIds = diskPendingIdsByUser[uid]
+	if not snapshotIds or #snapshotIds == 0 then
+		return 0, 0
+	end
+	diskPendingIdsByUser[uid] = nil
+
+	local pendingIds: { string } = {}
+	for _, rid in ipairs(snapshotIds) do
+		if prof.PendingReceipts[rid] ~= nil then
+			table.insert(pendingIds, rid)
+		end
+	end
+	if #pendingIds == 0 then
+		return 0, 0
+	end
+
+	local resMap = resolvedReceiptsByUser[uid]
+	if not resMap then
+		resMap = {}
+		resolvedReceiptsByUser[uid] = resMap
+	end
+	local backup: { [string]: string } = {}
+	for _, rid in ipairs(pendingIds) do
+		backup[rid] = prof.PendingReceipts[rid]
+		prof.PendingReceipts[rid] = nil
+		resMap[rid] = true
+	end
+	local totalRefund = #pendingIds * ReceiptRecovery.REFUND_COINS
+	prof.PrankCoins += totalRefund
+	DataProfileService.syncLeaderstats(player)
+	if dataStore then
+		local savedOk = DataProfileService.saveProfile(player, false, true)
+		if not savedOk then
+			prof.PrankCoins = math.max(0, prof.PrankCoins - totalRefund)
+			for rid, pkey in pairs(backup) do
+				prof.PendingReceipts[rid] = pkey
+				resMap[rid] = nil
+			end
+			diskPendingIdsByUser[uid] = pendingIds
+			DataProfileService.syncLeaderstats(player)
+			return 0, 0
+		end
+	end
+	return #pendingIds, totalRefund
 end
 
 -- Điểm danh hàng ngày (1 lần/ngày UTC, chuỗi 1..7 ngày thưởng 40..130 Xu Quậy Phá)
@@ -701,23 +823,26 @@ function DataProfileService.spendCoins(player: Player, cost: number): boolean
 	return true
 end
 
-local function saveProfileByUserId(userId: number, releaseLock: boolean?)
+local function saveProfileByUserId(userId: number, releaseLock: boolean?, waitForWrite: boolean?): boolean
 	if not dataStore or userId <= 0 then
-		return
+		return false
 	end
 	if writingByUser[userId] then
-		if not releaseLock then
-			return
+		if not releaseLock and not waitForWrite then
+			return false
 		end
-		local waitDeadline = os.clock() + 12.0
+		local waitDeadline = os.clock() + (if releaseLock == true then 12.0 else 6.0)
 		while writingByUser[userId] and os.clock() < waitDeadline do
 			task.wait(0.05)
+		end
+		if writingByUser[userId] then
+			return false
 		end
 	end
 	local profile = profiles[userId]
 	-- Chống ghi đè mất dữ liệu gốc nếu lần UpdateAsync chiếm khóa ban đầu chưa hoàn tất hoặc không giữ khóa
 	if not profile or loadStateByUser[userId] ~= "loaded" or lockOwnedByUser[userId] ~= true then
-		return
+		return false
 	end
 
 	writingByUser[userId] = true
@@ -768,6 +893,7 @@ local function saveProfileByUserId(userId: number, releaseLock: boolean?)
 				merged.DailyStreak = prev.DailyStreak
 			end
 			merged.ProcessedReceipts = mergeReceipts(prev.ProcessedReceipts, merged.ProcessedReceipts)
+			merged.PendingReceipts = ReceiptRecovery.sanitizePending(merged.PendingReceipts)
 			merged.SchemaVersion = SCHEMA_VERSION
 			merged.SessionLock = if releaseLock == true then nil else { jobId = CURRENT_JOB_ID, lockedAt = nowSec }
 			return merged
@@ -778,10 +904,11 @@ local function saveProfileByUserId(userId: number, releaseLock: boolean?)
 	if lockStolen or (ok and releaseLock == true) then
 		lockOwnedByUser[userId] = false
 	end
+	return ok and not lockStolen
 end
 
-function DataProfileService.saveProfile(player: Player, releaseLock: boolean?)
-	saveProfileByUserId(player.UserId, releaseLock)
+function DataProfileService.saveProfile(player: Player, releaseLock: boolean?, waitForWrite: boolean?): boolean
+	return saveProfileByUserId(player.UserId, releaseLock, waitForWrite)
 end
 
 function DataProfileService.releaseProfile(player: Player)
@@ -793,6 +920,8 @@ function DataProfileService.releaseProfile(player: Player)
 	lockOwnedByUser[uid] = nil
 	writingByUser[uid] = nil
 	closingByUser[uid] = nil
+	diskPendingIdsByUser[uid] = nil
+	resolvedReceiptsByUser[uid] = nil
 	pendingCoinDeltaByUser[uid] = nil
 	pendingPrefsByUser[uid] = nil
 	pendingEquippedSkinByUser[uid] = nil
